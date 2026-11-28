@@ -491,6 +491,10 @@ def apply_delays(
         for i in range(len(timeline))
     ]
     wait_before = [0.0] * len(timeline)
+    # (leg_start index, operation label, unabsorbed minutes); warned about once
+    # the retimed arrivals are known, because the lever to pull depends on the
+    # previous leg's actual end, not its planned one.
+    leg_warnings: list[tuple[int, str, float]] = []
     leg_start = 0
     for i, record in enumerate(timeline):
         if first_of_leg[i]:
@@ -502,27 +506,15 @@ def apply_delays(
             wait_before[i] = delay
         elif delay < 0 and first_of_leg[i]:
             # Nothing earlier in the leg: the leg is not moved
-            _warn_leg_start(
-                timeline,
-                leg_start,
-                record.label,
-                -delay,
-                leg_delays,
-                first_leg,
-                leg_starts,
-            )
+            leg_warnings.append((leg_start, record.label, -delay))
         elif delay < 0:
-            _shorten_before(
-                timeline,
-                actual,
-                i,
-                leg_start,
-                -delay,
-                leg_delays,
-                first_leg,
-                leg_starts,
-            )
+            unabsorbed = _shorten_before(timeline, actual, i, leg_start, -delay)
+            if unabsorbed > 0:
+                leg_warnings.append((leg_start, record.label, unabsorbed))
     out: Timeline = []
+    # The retimed ready time (the previous leg's actual end) at each leg start,
+    # used to pick the right lever in the leg-start warnings below.
+    leg_ready: dict[int, datetime] = {}
     for i, record in enumerate(timeline):
         own = record.delay_start_minutes or 0.0
         if record.kind in _NOT_OPERATIONS:
@@ -538,6 +530,8 @@ def apply_delays(
             start = record.start_time - timedelta(minutes=own)
         else:
             start = out[-1].end_time
+        if first_of_leg[i] and out:
+            leg_ready[i] = out[-1].end_time
         if insert_waits and first_of_leg[i]:
             start = _leg_wait(
                 out, record, i, start, own, leg_delays, first_leg, leg_starts
@@ -549,6 +543,17 @@ def apply_delays(
                 out.append(wait)
             start = wait.end_time
         out.append(_with_actual(record, start, actual[i]))
+    for leg_start_i, label, minutes in leg_warnings:
+        _warn_leg_start(
+            timeline,
+            leg_start_i,
+            label,
+            minutes,
+            leg_delays,
+            first_leg,
+            leg_starts,
+            leg_ready.get(leg_start_i),
+        )
     if insert_waits and leg_ends:
         _warn_leg_ends(out, leg_ends)
     return out
@@ -636,11 +641,14 @@ def _shorten_before(
     index: int,
     leg_start: int,
     minutes: float,
-    leg_delays: Mapping[str, float] | None,
-    first_leg: str | None,
-    leg_starts: Mapping[str, datetime] | None = None,
-) -> None:
-    """Take *minutes* (a negative delay) from the transit, then the operation, before *index*."""
+) -> float:
+    """
+    Take *minutes* (a negative delay) from the transit, then the operation, before *index*.
+
+    Return the part of *minutes* that reaches the leg start unabsorbed (0.0 when
+    none does, or when it stops at a record already at zero); the caller warns
+    about the leg start once the retimed arrivals are known.
+    """
     record = timeline[index]
     shortened = []
     left = minutes
@@ -666,22 +674,20 @@ def _shorten_before(
         f"duration_minutes on the record that was actually shorter instead."
     )
     if left <= 0:
-        return
+        return 0.0
     # Only waits (and buffers) before j: the leg start is reached
     if all(
         timeline[k].kind in _NOT_OPERATIONS for k in range(leg_start, max(j, leg_start))
     ):
-        _warn_leg_start(
-            timeline, leg_start, record.label, left, leg_delays, first_leg, leg_starts
-        )
-    else:
-        at_zero = f"{timeline[j].label} is"
-        if walked_transit:
-            at_zero = f"the transit and {timeline[j].label} are"
-        logger.warning(
-            f"Operation {record.label}: {left:.1f} min of its negative "
-            f"delay_start_minutes could not be absorbed ({at_zero} at 0 min)"
-        )
+        return left
+    at_zero = f"{timeline[j].label} is"
+    if walked_transit:
+        at_zero = f"the transit and {timeline[j].label} are"
+    logger.warning(
+        f"Operation {record.label}: {left:.1f} min of its negative "
+        f"delay_start_minutes could not be absorbed ({at_zero} at 0 min)"
+    )
+    return 0.0
 
 
 def _wait_record(
@@ -738,8 +744,13 @@ def _warn_leg_start(
     leg_delays: Mapping[str, float] | None,
     first_leg: str | None = None,
     leg_starts: Mapping[str, datetime] | None = None,
+    prev_end: datetime | None = None,
 ) -> None:
-    """Warn that a negative delay at the start of a leg is not absorbed."""
+    """Warn that a negative delay at the start of a leg is not absorbed.
+
+    *prev_end* is the previous leg's retimed end (its actual arrival); the
+    planned end from *timeline* is used when it is not given.
+    """
     leg = timeline[leg_start].leg_name
     is_first = leg == first_leg if first_leg is not None else leg_start == 0
     if leg_delays is not None:
@@ -754,7 +765,10 @@ def _warn_leg_start(
         held = False
     elif leg_start > 0:
         arrive_by = given - timedelta(minutes=_port_minutes(timeline[leg_start]))
-        held = arrive_by > timeline[leg_start - 1].end_time
+        actual_end = (
+            prev_end if prev_end is not None else timeline[leg_start - 1].end_time
+        )
+        held = arrive_by > actual_end
     else:
         # scheduled on its own, or the first leg starting after the cruise start
         own = timeline[0].delay_start_minutes or 0.0

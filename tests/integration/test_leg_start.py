@@ -10,7 +10,7 @@ waits there until 03-17 12:00.
 
 import logging
 import warnings
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -143,6 +143,53 @@ def test_leg_start_holds_after_unabsorbed_negative_delay(tmp_path):
     hand = hand_schedule(yaml.safe_load(path.read_text()))
     assert [r.name for r in hand] == [r.label for r in tl]
     assert hand[tl.index(wait)].end == wait.end_time
+
+
+def test_leg_start_warning_names_the_previous_leg_from_its_actual_end(caplog):
+    """
+    The lever depends on the previous leg's retimed arrival, not its planned end.
+
+    Leg1's last operation is delayed 300 min, so Leg1 arrives 300 min after its
+    planned end. Leg2's given start is set 150 min past Leg1's planned end -- so
+    the ship is still at sea in Leg1 when that start passes. An unabsorbed
+    negative delay on Leg2's first operation warns how to start Leg2 earlier:
+    because Leg1 holds the schedule, the lever is Leg1's end, not Leg2's start.
+    """
+    import dataclasses
+
+    from cruiseplan.timeline.scheduler import (
+        _NOT_OPERATIONS,
+        _port_minutes,
+        apply_delays,
+    )
+
+    base = _timeline(PYCNMIX)
+    records = [r for r in base if r.kind != "wait"]
+    leg1 = [i for i, r in enumerate(records) if r.leg_name == "Leg1"]
+    leg2 = [i for i, r in enumerate(records) if r.leg_name == "Leg2"]
+    transit = next(r for r in records if r.label == "Transit to NISS")
+    niss = next(i for i, r in enumerate(records) if r.label == "NISS")
+
+    planned_end = records[leg1[-1]].end_time
+    port_min = _port_minutes(records[leg2[0]])
+    given = planned_end + timedelta(minutes=150 + port_min)  # arrive_by = planned + 150
+
+    last_op = max(i for i in leg1 if records[i].kind not in _NOT_OPERATIONS)
+    records[last_op] = dataclasses.replace(records[last_op], delay_start_minutes=300.0)
+    records[niss] = dataclasses.replace(
+        records[niss], delay_start_minutes=-(transit.duration_minutes + 45.0)
+    )
+
+    with caplog.at_level(logging.WARNING, logger="cruiseplan.timeline.scheduler"):
+        out = apply_delays(records, leg_starts={"Leg2": given})
+
+    # Leg1 really ends 300 min after its planned end.
+    assert next(r for r in reversed(out) if r.leg_name == "Leg1").end_time == (
+        planned_end + timedelta(minutes=300)
+    )
+    lever = next(m for m in caplog.messages if "To start leg Leg2 earlier" in m)
+    assert "end the previous leg (Leg1)" in lever
+    assert "set the start_date / start_time of leg Leg2" not in lever
 
 
 def test_leg_scheduled_alone_starts_at_its_given_start():
