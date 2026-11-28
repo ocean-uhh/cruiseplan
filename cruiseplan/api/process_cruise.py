@@ -1080,111 +1080,105 @@ def process(
     generated_files = []
     validation_result = None
 
+    # Step 1: Enrichment (always run)
+    logger.info("Enriching cruise configuration...")
     try:
-        # Step 1: Enrichment (always run)
-        logger.info("Enriching cruise configuration...")
-        try:
-            enrich_result = enrich(
-                config_path=config_path,
-                output_dir=output_dir,
-                output=output,
-                add_depths=add_depths,
-                add_coords=add_coords,
-                expand_sections=expand_sections,
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                verbose=verbose,
-            )
-            enriched_config_path = enrich_result.output_file
-            generated_files.append(enriched_config_path)
-        except Exception:
-            logger.exception("Enrichment failed")
-            logger.info("Try running validation only on your original config:")
-            logger.info(f"   cruiseplan.validate(config_path='{config_path}')")
-            logger.info("   Or use the CLI: cruiseplan validate {config_path}")
-            raise
-
-        # Step 2: Validation (optional)
-        if run_validation:
-            logger.info("Validating cruise configuration...")
-            validation_result = validate(
-                config_path=enriched_config_path,  # Use enriched config if available
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                check_depths=depth_check,
-                tolerance=tolerance,
-                verbose=verbose,
-            )
-            if not validation_result.success:
-                logger.warning("Validation completed with warnings/errors")
-
-        # Step 3: Map generation (optional)
-        if run_map_generation:
-            logger.info("Generating cruise maps...")
-
-            map_result = map(
-                config_path=enriched_config_path,  # Use enriched config if available
-                output_dir=output_dir,
-                output=output,
-                format=format,
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                bathy_stride=bathy_stride,
-                bathy_contours=bathy_contours,
-                lat_bounds=lat_bounds,
-                lon_bounds=lon_bounds,
-                figsize=figsize,
-                no_ports=no_ports,
-                no_title=no_title,
-                no_labels=no_labels,
-                no_legend=no_legend,
-                verbose=verbose,
-                max_depth=max_depth,
-                include_eez=include_eez,
-            )
-            generated_files.extend(map_result.map_files)
-
-        # Load config metadata for summary
-        try:
-            config_dict = load_yaml_safe(config_path)
-            cruise_name = config_dict.get("cruise_name", "Unknown")
-        except Exception:  # noqa: BLE001 - best-effort; summary falls back to 'Unknown'
-            cruise_name = "Unknown"
-
-        # Create comprehensive summary
-        summary = {
-            "config_file": str(config_path),
-            "cruise_name": cruise_name,
-            "enriched_config": str(enriched_config_path),
-            "operations_performed": {
-                "enrichment": True,
-                "validation": run_validation,
-                "map_generation": run_map_generation,
-            },
-            "total_files_created": len(generated_files),
-            "files_generated": len(generated_files),  # Add for CLI compatibility
-            "validation_summary": (
-                validation_result.summary if validation_result else None
-            ),
-        }
-
-        logger.info(f"Processing complete! Generated {len(generated_files)} files")
-
-        # Extract validation errors/warnings for cleaner API
-        validation_errors = validation_result.errors if validation_result else []
-        validation_warnings = validation_result.warnings if validation_result else []
-
-        return ProcessResult(
-            config=enriched_config_path,
-            files_created=generated_files,
-            summary=summary,
-            errors=validation_errors,
-            warnings=validation_warnings,
+        enrich_result = enrich(
+            config_path=config_path,
+            output_dir=output_dir,
+            output=output,
+            add_depths=add_depths,
+            add_coords=add_coords,
+            expand_sections=expand_sections,
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            verbose=verbose,
         )
-
+        enriched_config_path = enrich_result.output_file
+        generated_files.append(enriched_config_path)
     except Exception:
-        logger.exception("Processing failed")
+        logger.info("Try running validation only on your original config:")
+        logger.info(f"   cruiseplan.validate(config_path='{config_path}')")
+        logger.info(f"   Or use the CLI: cruiseplan validate {config_path}")
         raise
+
+    # Step 2: Validation (optional)
+    if run_validation:
+        logger.info("Validating cruise configuration...")
+        validation_result = validate(
+            config_path=enriched_config_path,  # Use enriched config if available
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            check_depths=depth_check,
+            tolerance=tolerance,
+            verbose=verbose,
+        )
+        if not validation_result.success:
+            logger.warning("Validation completed with warnings/errors")
+
+    # Step 3: Map generation (optional)
+    if run_map_generation:
+        logger.info("Generating cruise maps...")
+
+        map_result = map(
+            config_path=enriched_config_path,  # Use enriched config if available
+            output_dir=output_dir,
+            output=output,
+            format=format,
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            bathy_stride=bathy_stride,
+            bathy_contours=bathy_contours,
+            lat_bounds=lat_bounds,
+            lon_bounds=lon_bounds,
+            figsize=figsize,
+            no_ports=no_ports,
+            no_title=no_title,
+            no_labels=no_labels,
+            no_legend=no_legend,
+            verbose=verbose,
+            max_depth=max_depth,
+            include_eez=include_eez,
+        )
+        generated_files.extend(map_result.map_files)
+
+    # Load config metadata for summary
+    try:
+        config_dict = load_yaml_safe(config_path)
+        cruise_name = config_dict.get("cruise_name", "Unknown")
+    except Exception:  # noqa: BLE001 - best-effort; summary falls back to 'Unknown'
+        cruise_name = "Unknown"
+
+    # Create comprehensive summary
+    summary = {
+        "config_file": str(config_path),
+        "cruise_name": cruise_name,
+        "enriched_config": str(enriched_config_path),
+        "operations_performed": {
+            "enrichment": True,
+            "validation": run_validation,
+            "map_generation": run_map_generation,
+        },
+        "total_files_created": len(generated_files),
+        "files_generated": len(generated_files),  # Add for CLI compatibility
+        "validation_summary": (
+            validation_result.summary if validation_result else None
+        ),
+    }
+
+    logger.info(f"Processing complete! Generated {len(generated_files)} files")
+
+    # Extract validation errors/warnings for cleaner API
+    validation_errors = validation_result.errors if validation_result else []
+    validation_warnings = validation_result.warnings if validation_result else []
+
+    return ProcessResult(
+        config=enriched_config_path,
+        files_created=generated_files,
+        summary=summary,
+        errors=validation_errors,
+        warnings=validation_warnings,
+    )
 
 
 # --- Backward Compatibility Exports ---

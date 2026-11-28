@@ -487,7 +487,3 @@ def stations(
     except FileNotFoundError as e:
         # Provide clearer context for missing bathymetry or related data files
         raise FileNotFoundError(f"Bathymetry data error: {e}") from e
-    except Exception:
-        # Log unexpected errors without changing their type
-        logger.exception("Station picker error")
-        raise

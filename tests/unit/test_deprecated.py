@@ -217,6 +217,24 @@ def test_next_migration_page_lists_every_renamed_name():
         assert (old, new) in pairs, f"{old} -> {new} missing from {PAGE_NEXT.name}"
 
 
+def test_next_migration_page_lists_every_replaced_function():
+    """The 0.7.0 migration page has a row old -> new call for each REPLACED_NEXT entry."""
+    pairs = _table_pairs(PAGE_NEXT.read_text(encoding="utf-8"))
+    for old, new in _deprecated.REPLACED_NEXT.items():
+        assert (old, new) in pairs, f"{old} -> {new} missing from {PAGE_NEXT.name}"
+
+
+def test_replaced_function_warns_and_matches_forecast(tmp_path):
+    """stationplan_tex still works, warns with the new call, and equals forecast(format='tex')."""
+    files = cruiseplan.schedule(
+        FIXTURES / "tc1_single.yaml", output_dir=str(tmp_path), format="netcdf"
+    ).files_created
+    nc = next(Path(f) for f in files if str(f).endswith("_schedule.nc"))
+    with pytest.warns(DeprecationWarning, match=r"forecast\(\.\.\., format='tex'\)"):
+        old = cruiseplan.stationplan_tex(schedule_file=nc).output
+    assert old == cruiseplan.forecast(nc, format="tex").output
+
+
 def test_old_verb_keyword_warns_and_works():
     """schedule(config_file=) still schedules, with a warning naming config_path=."""
     path = FIXTURES / "tc1_single.yaml"

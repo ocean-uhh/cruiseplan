@@ -47,7 +47,7 @@ CruisePlan follows a modular architecture with three main components:
 
 For more advanced usage, import the underlying classes directly:
 
-    from cruiseplan.data.bathymetry import download_bathymetry
+from cruiseplan.data.bathymetry import download_bathymetry
     from cruiseplan.runtime.cruise import CruiseInstance
     from cruiseplan.timeline.scheduler import generate_timeline
 """
@@ -56,24 +56,20 @@ import logging
 
 from cruiseplan import _deprecated
 from cruiseplan.api import (
-    StationplanResult,
+    ForecastResult,
     bathymetry,
     enrich,
+    forecast,
+    list_activities,
     map,
     pangaea,
     process,
     run,
     schedule,
-    stationplan_forecast,
-    stationplan_forecast_kml,
-    stationplan_forecast_png,
-    stationplan_forecast_tex,
-    stationplan_list,
-    stationplan_tex,
-    stationplan_waypoints,
     stations,
     validate,
 )
+from cruiseplan.api.stationplan_api import _OLD_NAMES as _FORECAST_OLD_NAMES
 from cruiseplan.api.types import (
     BathymetryResult,
     EnrichResult,
@@ -110,7 +106,7 @@ __all__ = [
     "ProcessResult",
     "ScheduleResult",
     "StationPickerResult",
-    "StationplanResult",
+    "ForecastResult",
     "Timeline",
     "UnresolvedReferenceError",
     "ValidationResult",
@@ -122,20 +118,21 @@ __all__ = [
     "process",
     "run",
     "schedule",
-    "stationplan_forecast",
-    "stationplan_forecast_kml",
-    "stationplan_forecast_png",
-    "stationplan_forecast_tex",
-    "stationplan_list",
-    "stationplan_tex",
-    "stationplan_waypoints",
+    "forecast",
+    "list_activities",
     "stations",
     "validate",
 ]
 
 
 def __getattr__(name: str) -> object:
-    """Resolve deprecated names (CruiseSchedule, ValidationError) with a warning."""
+    """Resolve deprecated names (CruiseSchedule, ValidationError, stationplan_*) with a warning."""
     return _deprecated.module_getattr(
-        __name__, name, {"CruiseSchedule": Timeline, "ValidationError": ConfigError}
+        __name__,
+        name,
+        {
+            "CruiseSchedule": Timeline,
+            "ValidationError": ConfigError,
+            **_FORECAST_OLD_NAMES,
+        },
     )

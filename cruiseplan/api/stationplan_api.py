@@ -6,7 +6,9 @@ and generating station plan outputs for real-time cruise operations.
 """
 
 import dataclasses
+import functools
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -14,12 +16,15 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
+from cruiseplan import _deprecated
+from cruiseplan.config.values import DEFAULT_BATHY_DIR, DEFAULT_BATHY_SOURCE
+from cruiseplan.exceptions import ConfigError
+from cruiseplan.forecast import generator
 from cruiseplan.forecast.formatter import format_letsgo_output
 from cruiseplan.forecast.generator import (
     anchor_rule,
     format_activities_table,
     generate_forecast,
-    list_activities,
     parse_start_time,
     ship_time_offset,
     time_zone_label,
@@ -39,9 +44,9 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class StationplanResult:
+class ForecastResult:
     """
-    Result object for stationplan operations.
+    Result of :func:`forecast` and :func:`list_activities`.
 
     Attributes
     ----------
@@ -58,7 +63,8 @@ class StationplanResult:
     output: str = ""
 
 
-def stationplan_list(schedule_file: str | Path) -> StationplanResult:
+@_deprecated.verb
+def list_activities(schedule_path: str | Path) -> ForecastResult:
     """
     List all activities in a cruise schedule with indices.
 
@@ -68,12 +74,12 @@ def stationplan_list(schedule_file: str | Path) -> StationplanResult:
 
     Parameters
     ----------
-    schedule_file : str or Path
+    schedule_path : str or Path
         Path to NetCDF schedule file (e.g., 'MSM142_leg_2_schedule.nc')
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object containing:
         - success: True if successful, False if error
         - message: Status message
@@ -81,23 +87,23 @@ def stationplan_list(schedule_file: str | Path) -> StationplanResult:
 
     Examples
     --------
-    >>> result = stationplan_list("data/cruise_schedule.nc")
+    >>> result = list_activities("data/cruise_schedule.nc")
     >>> if result.success:
     ...     print(result.output)
     ... else:
     ...     print(f"Error: {result.message}")
     """
     try:
-        logger.info(f"Loading schedule for activity listing: {schedule_file}")
+        logger.info(f"Loading schedule for activity listing: {schedule_path}")
 
         # Read the schedule file
-        schedule = read_schedule(schedule_file)
+        schedule = read_schedule(schedule_path)
 
         # Get activity list
-        activities = list_activities(schedule)
+        activities = generator.list_activities(schedule)
 
         if not activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False, message="No activities found in schedule file", output=""
             )
 
@@ -106,36 +112,36 @@ def stationplan_list(schedule_file: str | Path) -> StationplanResult:
 
         logger.info(f"Successfully listed {len(activities)} activities")
 
-        return StationplanResult(
+        return ForecastResult(
             success=True,
-            message=f"Listed {len(activities)} activities from {schedule_file}",
+            message=f"Listed {len(activities)} activities from {schedule_path}",
             output=output_table,
         )
 
     except FileNotFoundError as e:
         error_msg = f"Schedule file not found: {e}"
         logger.error(error_msg)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
     except ValueError as e:
         error_msg = f"Invalid schedule file: {e}"
         logger.error(error_msg)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Unexpected error processing schedule: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
-def stationplan_forecast(
-    schedule_file: str | Path,
+def _forecast_text(
+    schedule_path: str | Path,
     start_index: int,
     start_time: str,
     duration_hours: float = 24.0,
     transit_speed: float = 10.0,
     current_position: tuple[float, float] | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate station plan forecast starting from specified activity.
 
@@ -145,7 +151,7 @@ def stationplan_forecast(
 
     Parameters
     ----------
-    schedule_file : str or Path
+    schedule_path : str or Path
         Path to NetCDF schedule file (e.g., 'MSM142_leg_2_schedule.nc')
     start_index : int
         Row index (0-based, as in ``cruiseplan list``); an operation row
@@ -167,7 +173,7 @@ def stationplan_forecast(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object containing:
         - success: True if successful, False if error
         - message: Status message
@@ -175,7 +181,7 @@ def stationplan_forecast(
 
     Examples
     --------
-    >>> result = stationplan_forecast("data/cruise_schedule.nc", 18, "2026-08-30T14:00:00", 36.0)
+    >>> result = _forecast_text("data/cruise_schedule.nc", 18, "2026-08-30T14:00:00", 36.0)
     >>> if result.success:
     ...     print(result.output)
     ... else:
@@ -183,11 +189,11 @@ def stationplan_forecast(
     """
     try:
         logger.info(
-            f"Generating forecast from {schedule_file} starting at index {start_index}"
+            f"Generating forecast from {schedule_path} starting at index {start_index}"
         )
 
         # Read the schedule file
-        schedule = read_schedule(schedule_file)
+        schedule = read_schedule(schedule_path)
 
         # Generate forecast
         forecast_activities = generate_forecast(
@@ -195,7 +201,7 @@ def stationplan_forecast(
         )
 
         if not forecast_activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False,
                 message=f"No activities found in forecast window ({duration_hours}h from {start_time})",
                 output="",
@@ -215,7 +221,7 @@ def stationplan_forecast(
             f"Successfully generated forecast with {len(forecast_activities)} activities"
         )
 
-        return StationplanResult(
+        return ForecastResult(
             success=True,
             message=f"Generated {duration_hours}h forecast with {len(forecast_activities)} activities",
             output=output_text,
@@ -224,26 +230,26 @@ def stationplan_forecast(
     except FileNotFoundError as e:
         error_msg = f"Schedule file not found: {e}"
         logger.error(error_msg)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
     except ValueError as e:
         error_msg = f"Invalid forecast parameters: {e}"
         logger.error(error_msg)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Unexpected error generating forecast: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
-def stationplan_tex(
-    schedule_file: str | Path,
+def _station_table_tex(
+    schedule_path: str | Path,
     output_path: str | Path | None = None,
     logo_path: str | Path | None = None,
     workplan_number: str | None = None,
     cruise_title: str | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate TeX station table in letsgo.m format from NetCDF schedule file.
 
@@ -253,10 +259,10 @@ def stationplan_tex(
 
     Parameters
     ----------
-    schedule_file : str or Path
+    schedule_path : str or Path
         Path to NetCDF schedule file (e.g., 'MSM142_leg_2_schedule.nc')
     output_path : str or Path, optional
-        Output path for .tex file. If None, uses schedule_file name with .tex extension
+        Output path for .tex file. If None, uses schedule_path name with .tex extension
     logo_path : str or Path, optional
         Path to a logo image (PNG, JPG or PDF). If None, ``config/images/`` is
         searched for a default logo.
@@ -267,7 +273,7 @@ def stationplan_tex(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object containing:
         - success: True if successful, False if error
         - message: Status message
@@ -275,14 +281,14 @@ def stationplan_tex(
 
     Examples
     --------
-    >>> result = stationplan_tex("data/cruise_schedule.nc", "station_plan.tex")
+    >>> result = _station_table_tex("data/cruise_schedule.nc", "station_plan.tex")
     >>> if result.success:
     ...     print(f"TeX table generated: {result.output}")
     ... else:
     ...     print(f"Error: {result.message}")
     """
     try:
-        schedule_path = Path(schedule_file)
+        schedule_path = Path(schedule_path)
         logger.info(f"Generating TeX table from schedule: {schedule_path}")
 
         # Determine output path
@@ -298,7 +304,7 @@ def stationplan_tex(
 
         logger.info(f"Successfully generated TeX table: {generated_file}")
 
-        return StationplanResult(
+        return ForecastResult(
             success=True,
             message=f"Generated TeX station table: {generated_file}",
             output=str(generated_file),
@@ -307,12 +313,12 @@ def stationplan_tex(
     except FileNotFoundError as e:
         error_msg = f"Schedule file not found: {e}"
         logger.error(error_msg)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Error generating TeX table: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
 def _lookup_schedule_depth_data(
@@ -428,8 +434,8 @@ def _build_tex_forecast_record(
     )
 
 
-def stationplan_forecast_tex(
-    schedule_file: str | Path,
+def _forecast_tex(
+    schedule_path: str | Path,
     start_index: int,
     start_time: str,
     duration_hours: float = 24.0,
@@ -438,7 +444,7 @@ def stationplan_forecast_tex(
     workplan_number: str | None = None,
     cruise_title: str | None = None,
     current_position: tuple[float, float] | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate TeX station forecast starting from specified activity.
 
@@ -449,7 +455,7 @@ def stationplan_forecast_tex(
 
     Parameters
     ----------
-    schedule_file : str or Path
+    schedule_path : str or Path
         Path to NetCDF schedule file
     start_index : int
         Row index (0-based, as in ``cruiseplan list``); an operation row
@@ -477,11 +483,11 @@ def stationplan_forecast_tex(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object with success status and generated file path
     """
     try:
-        schedule_path = Path(schedule_file)
+        schedule_path = Path(schedule_path)
         logger.info(
             f"Generating TeX forecast from {schedule_path} starting at index {start_index}"
         )
@@ -493,7 +499,7 @@ def stationplan_forecast_tex(
         )
 
         if not forecast_activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False,
                 message=f"No activities found in forecast window ({duration_hours}h from {start_time})",
                 output="",
@@ -551,7 +557,7 @@ def stationplan_forecast_tex(
 
         logger.info(f"Successfully generated TeX forecast: {output_file}")
 
-        return StationplanResult(
+        return ForecastResult(
             success=True,
             message=f"Generated TeX forecast with {len(activity_records)} activities: {output_file}",
             output=str(output_file),
@@ -560,7 +566,7 @@ def stationplan_forecast_tex(
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Error generating TeX forecast: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
 def _activity_to_waypoint_lines(
@@ -650,14 +656,14 @@ def _resolve_exit_coordinates(
     return latitude, longitude
 
 
-def stationplan_waypoints(
-    schedule_file: str | Path,
+def _waypoints(
+    schedule_path: str | Path,
     start_index: int | None,
     start_time: str | None = None,
     duration_hours: float | None = 48.0,
     current_position: tuple[float, float] | None = None,
     output_path: str | Path | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate bridge waypoints file in Stationsplan.txt format.
 
@@ -666,7 +672,7 @@ def stationplan_waypoints(
 
     Parameters
     ----------
-    schedule_file : str or Path
+    schedule_path : str or Path
         Path to NetCDF schedule file
     start_index : int, optional
         Row index (0-based, as in ``cruiseplan list``); an operation row
@@ -687,14 +693,14 @@ def stationplan_waypoints(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object containing success status and waypoint content
     """
     try:
-        logger.info(f"Generating bridge waypoints from {schedule_file}")
+        logger.info(f"Generating bridge waypoints from {schedule_path}")
 
         # Read the schedule file
-        schedule = read_schedule(schedule_file)
+        schedule = read_schedule(schedule_path)
 
         # Default start_index to 0 if not provided (full cruise from beginning)
         if start_index is None:
@@ -717,7 +723,7 @@ def stationplan_waypoints(
         )
 
         if not activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False, message="No activities found in schedule", output=""
             )
 
@@ -804,7 +810,7 @@ def stationplan_waypoints(
                 ]
             )
 
-            return StationplanResult(
+            return ForecastResult(
                 success=True,
                 message=f"Generated {waypoint_count} waypoints in both coordinate formats",
                 output=f"{ddm_file} and {decdeg_file}",
@@ -817,7 +823,7 @@ def stationplan_waypoints(
                 if line and not line.startswith("%")
             ]
         )
-        return StationplanResult(
+        return ForecastResult(
             success=True,
             message=f"Generated {waypoint_count} waypoints (DDM format)",
             output=waypoint_content_ddm,
@@ -826,7 +832,7 @@ def stationplan_waypoints(
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Error generating bridge waypoints: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
 def _format_ddm_coordinate(decimal_degrees: float, coord_type: str) -> str:
@@ -958,14 +964,14 @@ def _convert_raw_activity_to_kml_record(
     )
 
 
-def stationplan_forecast_kml(
-    schedule_file: str | Path,
+def _forecast_kml(
+    schedule_path: str | Path,
     start_index: int,
     start_time: str,
     duration_hours: float,
     output_path: str | Path | None = None,
     current_position: tuple[float, float] | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate KML forecast from a cruise schedule for a specific time window.
 
@@ -974,7 +980,7 @@ def stationplan_forecast_kml(
 
     Parameters
     ----------
-    schedule_file : Union[str, Path]
+    schedule_path : Union[str, Path]
         Path to the NetCDF schedule file
     start_index : int
         Row index (0-based, as in ``cruiseplan list``); an operation row
@@ -995,18 +1001,18 @@ def stationplan_forecast_kml(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object with success status, message, and output path
     """
     try:
-        schedule_path = Path(schedule_file)
+        schedule_path = Path(schedule_path)
         if not schedule_path.exists():
-            return StationplanResult(
+            return ForecastResult(
                 success=False, message=f"Schedule file not found: {schedule_path}"
             )
 
         # Read schedule and generate forecast with proper time shifting
-        schedule = read_schedule(schedule_file)
+        schedule = read_schedule(schedule_path)
         forecast_activities_raw = generate_forecast(
             schedule, start_index, start_time, duration_hours, current_position
         )
@@ -1020,7 +1026,7 @@ def stationplan_forecast_kml(
         ]
 
         if not forecast_activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False,
                 message=f"No scientific activities found in forecast window starting from index {start_index} for {duration_hours} hours",
             )
@@ -1054,7 +1060,7 @@ def stationplan_forecast_kml(
         # Count activities
         activity_count = len(forecast_activities)
 
-        return StationplanResult(
+        return ForecastResult(
             success=True,
             message=f"Generated {activity_count} activities in KML format",
             output=str(output_file),
@@ -1063,11 +1069,11 @@ def stationplan_forecast_kml(
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Error generating KML forecast: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
 
 
-def stationplan_forecast_png(
-    schedule_file: str | Path,
+def _forecast_png(
+    schedule_path: str | Path,
     start_index: int,
     start_time: str,
     duration_hours: float,
@@ -1084,7 +1090,7 @@ def stationplan_forecast_png(
     no_labels: bool = False,
     no_legend: bool = False,
     current_position: tuple[float, float] | None = None,
-) -> StationplanResult:
+) -> ForecastResult:
     """
     Generate PNG map forecast from a cruise schedule for a specific time window.
 
@@ -1094,7 +1100,7 @@ def stationplan_forecast_png(
 
     Parameters
     ----------
-    schedule_file : Union[str, Path]
+    schedule_path : Union[str, Path]
         Path to the NetCDF schedule file
     start_index : int
         Row index (0-based, as in ``cruiseplan list``); an operation row
@@ -1137,13 +1143,13 @@ def stationplan_forecast_png(
 
     Returns
     -------
-    StationplanResult
+    ForecastResult
         Result object with success status, message, and output path
     """
     try:
-        schedule_path = Path(schedule_file)
+        schedule_path = Path(schedule_path)
         if not schedule_path.exists():
-            return StationplanResult(
+            return ForecastResult(
                 success=False, message=f"Schedule file not found: {schedule_path}"
             )
 
@@ -1158,7 +1164,7 @@ def stationplan_forecast_png(
         )
 
         if not forecast_activities:
-            return StationplanResult(
+            return ForecastResult(
                 success=False,
                 message=f"No activities found in forecast window ({duration_hours}h from {start_time})",
                 output="",
@@ -1242,12 +1248,12 @@ def stationplan_forecast_png(
         if map_file:
             logger.info(f"Successfully generated PNG forecast map: {map_file}")
             activity_count = len(timeline_for_map)
-            return StationplanResult(
+            return ForecastResult(
                 success=True,
                 message=f"Generated PNG forecast map with {activity_count} activities",
                 output=str(map_file),
             )
-        return StationplanResult(
+        return ForecastResult(
             success=False,
             message="PNG map generation failed",
             output="",
@@ -1256,4 +1262,166 @@ def stationplan_forecast_png(
     except Exception as e:  # noqa: BLE001 - reported in the result; logged with a traceback
         error_msg = f"Error generating PNG forecast: {e}"
         _log_failure(error_msg, e)
-        return StationplanResult(success=False, message=error_msg, output="")
+        return ForecastResult(success=False, message=error_msg, output="")
+
+
+#: Forecast output formats, as in ``cruiseplan forecast --format``.
+FORECAST_FORMATS = ("text", "tex", "waypoints", "kml", "png")
+#: Formats that need a forecast window (start_index and start_time).
+_WINDOW_ONLY = ("text", "kml", "png")
+
+
+@_deprecated.verb
+def forecast(
+    schedule_path: str | Path,
+    *,
+    format: str = "text",
+    start_index: int | None = None,
+    start_time: str | None = None,
+    duration_hours: float = 24.0,
+    transit_speed: float = 10.0,
+    current_position: tuple[float, float] | None = None,
+    output_path: str | Path | None = None,
+    logo_path: str | Path | None = None,
+    workplan_number: str | None = None,
+    cruise_title: str | None = None,
+    bathy_source: str = DEFAULT_BATHY_SOURCE,
+    bathy_dir: str = DEFAULT_BATHY_DIR,
+    bathy_stride: int = 10,
+    figsize: tuple[float, float] = (10.0, 8.1),
+    lat_bounds: list[float] | None = None,
+    lon_bounds: list[float] | None = None,
+    max_depth: int | None = None,
+    bathy_contours: list[float] | None = None,
+    no_title: bool = False,
+    no_labels: bool = False,
+    no_legend: bool = False,
+) -> ForecastResult:
+    """
+    Write a forecast or station plan from a NetCDF schedule (``cruiseplan forecast``).
+
+    With ``start_index`` and ``start_time`` the output covers the forecast window
+    from that row; without them, ``tex`` and ``waypoints`` cover the whole schedule.
+
+    Parameters
+    ----------
+    schedule_path : str or Path
+        NetCDF schedule file (``*_schedule.nc``).
+    format : str
+        One of :data:`FORECAST_FORMATS`: ``text`` (returned, not written),
+        ``tex``, ``waypoints``, ``kml`` or ``png``.
+    start_index : int, optional
+        Row from :func:`list_activities` to anchor on; given with ``start_time``.
+    start_time : str, optional
+        ISO start time of the anchored row; given with ``start_index``.
+    duration_hours : float
+        Length of the forecast window.
+    transit_speed : float
+        Ship speed in knots for the ``text`` forecast.
+    current_position : tuple of float, optional
+        Ship (lat, lon) at ``start_time``; the forecast starts with a transit from it.
+    output_path : str or Path, optional
+        File to write; ``text`` and ``waypoints`` are returned in ``output`` without it.
+    logo_path, workplan_number, cruise_title : optional
+        TeX header contents.
+    bathy_source : str
+        Bathymetry source for ``png``.
+    bathy_dir : str
+        Bathymetry folder for ``png``.
+    bathy_stride : int
+        Bathymetry downsampling for ``png``.
+    figsize : tuple of float
+        Figure size in inches for ``png``.
+    lat_bounds, lon_bounds : list of float, optional
+        Map extent for ``png``.
+    max_depth, bathy_contours, no_title, no_labels, no_legend : optional
+        Map options for ``png``, as for :func:`cruiseplan.map`.
+
+    Returns
+    -------
+    ForecastResult
+        ``success``, ``message`` and ``output`` (the text, or the file written).
+
+    Raises
+    ------
+    ConfigError
+        Unknown format, only one of ``start_index`` and ``start_time``, or a
+        format that needs a window given none.
+    """
+    if format not in FORECAST_FORMATS:
+        raise ConfigError(
+            f"format {format!r}: expected one of {list(FORECAST_FORMATS)}"
+        )
+    windowed = start_index is not None
+    if windowed != (start_time is not None):
+        raise ConfigError("start_index and start_time are given together")
+    if not windowed and format in _WINDOW_ONLY:
+        raise ConfigError(f"format {format!r} needs start_index and start_time")
+    window = {
+        "start_index": start_index,
+        "start_time": start_time,
+        "duration_hours": duration_hours,
+        "current_position": current_position,
+    }
+    tex_header = {
+        "logo_path": logo_path,
+        "workplan_number": workplan_number,
+        "cruise_title": cruise_title,
+    }
+    if format == "text":
+        return _forecast_text(schedule_path, transit_speed=transit_speed, **window)
+    if format == "tex" and windowed:
+        return _forecast_tex(
+            schedule_path, output_path=output_path, **window, **tex_header
+        )
+    if format == "tex":
+        return _station_table_tex(schedule_path, output_path=output_path, **tex_header)
+    if format == "waypoints":
+        return _waypoints(schedule_path, output_path=output_path, **window)
+    if format == "kml":
+        return _forecast_kml(schedule_path, output_path=output_path, **window)
+    return _forecast_png(
+        schedule_path,
+        output_path=output_path,
+        bathy_source=bathy_source,
+        bathy_dir=bathy_dir,
+        bathy_stride=bathy_stride,
+        figsize=figsize,
+        lat_bounds=lat_bounds,
+        lon_bounds=lon_bounds,
+        max_depth=max_depth,
+        bathy_contours=bathy_contours,
+        no_title=no_title,
+        no_labels=no_labels,
+        no_legend=no_legend,
+        **window,
+    )
+
+
+def __getattr__(name: str) -> object:
+    """Resolve the old stationplan_* names with a warning."""
+    return _deprecated.module_getattr(__name__, name, _OLD_NAMES)
+
+
+def _as_released(func: Callable[..., ForecastResult]) -> Callable[..., ForecastResult]:
+    """Return *func* taking its released keyword ``schedule_file`` too."""
+
+    @functools.wraps(func)
+    def wrapper(*args: object, **kwargs: object) -> ForecastResult:
+        if "schedule_file" in kwargs:
+            kwargs["schedule_path"] = kwargs.pop("schedule_file")
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+_OLD_NAMES = {
+    "StationplanResult": ForecastResult,
+    "stationplan_list": list_activities,
+    "stationplan_forecast": _as_released(_forecast_text),
+    "stationplan_tex": _as_released(_station_table_tex),
+    "stationplan_forecast_tex": _as_released(_forecast_tex),
+    "stationplan_waypoints": _as_released(_waypoints),
+    "stationplan_forecast_kml": _as_released(_forecast_kml),
+    "stationplan_forecast_png": _as_released(_forecast_png),
+}

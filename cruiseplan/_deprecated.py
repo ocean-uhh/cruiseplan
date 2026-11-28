@@ -33,11 +33,35 @@ RENAMED_NEXT: dict[str, str] = {
     "cruiseplan.runtime.organizational.ReferenceError": (
         "cruiseplan.exceptions.UnresolvedReferenceError"
     ),
+    "cruiseplan.StationplanResult": "cruiseplan.ForecastResult",
+    "cruiseplan.stationplan_list": "cruiseplan.list_activities",
+    "cruiseplan.api.stationplan_api.StationplanResult": (
+        "cruiseplan.api.stationplan_api.ForecastResult"
+    ),
+    "cruiseplan.api.stationplan_api.stationplan_list": (
+        "cruiseplan.api.stationplan_api.list_activities"
+    ),
+}
+
+#: Old API name -> the call that replaces it, where the new API differs in shape.
+#: Each old name still works as before until :data:`REMOVED_IN_NEXT`.
+REPLACED_NEXT: dict[str, str] = {
+    f"{module}.{old}": f"cruiseplan.forecast(..., {call})"
+    for module in ("cruiseplan", "cruiseplan.api.stationplan_api")
+    for old, call in (
+        ("stationplan_forecast", "format='text'"),
+        ("stationplan_tex", "format='tex'"),
+        ("stationplan_forecast_tex", "format='tex', start_index=, start_time="),
+        ("stationplan_waypoints", "format='waypoints'"),
+        ("stationplan_forecast_kml", "format='kml'"),
+        ("stationplan_forecast_png", "format='png'"),
+    )
 }
 
 #: Old keyword of a verb -> new keyword, renamed during 0.7 development.
 RENAMED_KEYWORDS_NEXT: dict[str, str] = {
     "config_file": "config_path",
+    "schedule_file": "schedule_path",
 }
 
 #: Old YAML key -> new YAML key (the unit is in the name). The same old key
@@ -80,11 +104,9 @@ RECORD_KEYS: dict[str, str] = {
 
 def message(old: str) -> str:
     """Return the warning text for the deprecated API name *old*."""
-    if old in RENAMED_NEXT:
-        return (
-            f"{old} is deprecated and is removed in {REMOVED_IN_NEXT}; "
-            f"use {RENAMED_NEXT[old]}."
-        )
+    if old in RENAMED_NEXT or old in REPLACED_NEXT:
+        new = RENAMED_NEXT.get(old) or REPLACED_NEXT[old]
+        return f"{old} is deprecated and is removed in {REMOVED_IN_NEXT}; use {new}."
     return f"{old} is deprecated and is removed in {REMOVED_IN}; use {RENAMED[old]}."
 
 
@@ -147,7 +169,8 @@ def module_getattr(module: str, name: str, replacements: dict[str, object]) -> o
         If *name* is not a deprecated attribute of *module*.
     """
     old = f"{module}.{name}"
-    if (old in RENAMED or old in RENAMED_NEXT) and name in replacements:
+    known = old in RENAMED or old in RENAMED_NEXT or old in REPLACED_NEXT
+    if known and name in replacements:
         warn(old, stacklevel=4)
         return replacements[name]
     raise AttributeError(f"module {module!r} has no attribute {name!r}")

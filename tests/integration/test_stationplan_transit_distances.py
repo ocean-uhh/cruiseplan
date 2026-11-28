@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.api.stationplan_api import stationplan_tex
+from cruiseplan import forecast
 
 
 class TestStationplanTransitDistances:
@@ -53,8 +53,8 @@ class TestStationplanTransitDistances:
 
             # Step 2: Generate stationplan TeX output
             tex_output_path = temp_path / "test_stationplan.tex"
-            tex_result = stationplan_tex(
-                schedule_file=schedule_file, output_path=tex_output_path
+            tex_result = forecast(
+                schedule_file, format="tex", output_path=tex_output_path
             )
 
             # Verify TeX generation succeeded

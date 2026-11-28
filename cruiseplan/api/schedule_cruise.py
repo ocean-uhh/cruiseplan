@@ -140,6 +140,7 @@ def schedule(
     >>> import xarray as xr
     >>> ds = xr.open_dataset(netcdf_file)
     """
+    del verbose  # applied by @honors_verbose
     if figsize is None:
         figsize = [12, 8]
 
@@ -152,152 +153,135 @@ def schedule(
 
     logger.info(f"Generating schedule from {config_path}")
 
-    try:
-        # Load and validate cruise configuration
-        cruise = CruiseInstance(config_path)
-        record_source_config(cruise.config, config_path)
+    # Load and validate cruise configuration
+    cruise = CruiseInstance(config_path)
+    record_source_config(cruise.config, config_path)
 
-        # Handle specific leg processing if requested
-        target_legs = cruise.runtime_legs
-        if leg:
-            target_legs = [
-                runtime_leg
-                for runtime_leg in cruise.runtime_legs
-                if runtime_leg.name == leg
-            ]
-            if not target_legs:
-                logger.error(f"Leg '{leg}' not found in cruise configuration")
-                raise ConfigError(f"Leg '{leg}' not found in cruise configuration")
-            logger.info(f"Processing specific leg: {leg}")
-
+    # Handle specific leg processing if requested
+    target_legs = cruise.runtime_legs
+    if leg:
+        target_legs = [
+            runtime_leg
+            for runtime_leg in cruise.runtime_legs
+            if runtime_leg.name == leg
+        ]
         if not target_legs:
-            logger.error("No legs found in cruise configuration")
-            raise ConfigError("No legs found in cruise configuration")
+            raise ConfigError(f"Leg '{leg}' not found in cruise configuration")
+        logger.info(f"Processing specific leg: {leg}")
 
-        # Generate timeline for specified legs
-        timeline = generate_timeline(cruise, legs=target_legs)
+    if not target_legs:
+        raise ConfigError("No legs found in cruise configuration")
 
-        if not timeline:
-            logger.error("Failed to generate timeline")
-            raise CruisePlanError("Failed to generate timeline")
+    # Generate timeline for specified legs
+    timeline = generate_timeline(cruise, legs=target_legs)
 
-        # Handle format=None case (timeline only)
-        if format is None:
-            logger.info("Computing timeline only (no file output)")
-            return ScheduleResult(
-                timeline=timeline,
-                files_created=[],
-                summary={
-                    "activities": len(timeline),
-                    "files_generated": 0,
-                    "total_duration_hours": timeline_minutes(timeline) / 60.0,
-                },
-            )
+    if not timeline:
+        raise CruisePlanError("Failed to generate timeline")
 
-        # Setup output paths using helper function
-
-        output_dir_path, base_name = setup_output_paths(config_path, output_dir, output)
-
-        # Modify base name to include leg when filtering by specific leg
-        if leg:
-            base_name = f"{base_name}_{leg}"
-
-        # Parse format list
-        formats = _parse_schedule_formats(format, derive_netcdf)
-
-        # Import generator helpers
-
-        generated_files = []
-
-        # Generate each requested format
-        for fmt in formats:
-            if fmt == "html":
-                output_file = generate_html_format(
-                    cruise.config, timeline, output_dir_path, base_name
-                )
-                if output_file:
-                    generated_files.append(output_file)
-
-            elif fmt == "latex":
-                output_file = generate_latex_format(
-                    cruise.config, timeline, output_dir_path, base_name
-                )
-                if output_file:
-                    generated_files.append(output_file)
-
-            elif fmt == "csv":
-                output_file = generate_csv_format(
-                    cruise.config, timeline, output_dir_path, base_name
-                )
-                if output_file:
-                    generated_files.append(output_file)
-
-            elif fmt == "netcdf":
-                output_file = generate_netcdf_format(
-                    cruise.config, timeline, output_dir_path, base_name
-                )
-                if output_file:
-                    generated_files.append(output_file)
-
-            elif fmt == "netcdf_specialized" and derive_netcdf:
-                specialized_files = generate_specialized_netcdf(
-                    cruise.config, timeline, output_dir_path
-                )
-                generated_files.extend(specialized_files)
-
-            elif fmt == "png":
-                output_file = generate_png_format(
-                    cruise,
-                    timeline,
-                    output_dir_path,
-                    base_name,
-                    bathy_source,
-                    bathy_dir,
-                    bathy_stride,
-                    tuple(figsize) if isinstance(figsize, list) else figsize,
-                    bathy_contours=bathy_contours,
-                    lat_bounds=lat_bounds,
-                    lon_bounds=lon_bounds,
-                    no_ports=no_ports,
-                    no_title=no_title,
-                    no_labels=no_labels,
-                    no_legend=no_legend,
-                    suffix="schedule",
-                    max_depth=max_depth,
-                    include_eez=include_eez,
-                )
-                if output_file:
-                    generated_files.append(output_file)
-
-            else:
-                logger.warning(
-                    f"Format '{fmt}' not supported or generator not available"
-                )
-
-        if generated_files:
-            logger.info(
-                f"Schedule generation complete! Generated {len(generated_files)} files"
-            )
-            return ScheduleResult(
-                timeline=timeline,
-                files_created=generated_files,
-                summary={
-                    "activities": len(timeline),
-                    "total_duration_hours": timeline_minutes(timeline) / 60.0,
-                    "files_generated": len(generated_files),
-                    "formats": list(formats),
-                    "leg": leg,
-                },
-            )
-        logger.error("No schedule files were generated")
-        raise CruisePlanError(
-            "Schedule generation failed: No output files were created"
+    # Handle format=None case (timeline only)
+    if format is None:
+        logger.info("Computing timeline only (no file output)")
+        return ScheduleResult(
+            timeline=timeline,
+            files_created=[],
+            summary={
+                "activities": len(timeline),
+                "files_generated": 0,
+                "total_duration_hours": timeline_minutes(timeline) / 60.0,
+            },
         )
 
-    except Exception:
-        logger.exception("Schedule generation failed")
-        if verbose:
-            import traceback
+    # Setup output paths using helper function
 
-            traceback.print_exc()
-        raise  # Re-raise the exception so caller knows it failed
+    output_dir_path, base_name = setup_output_paths(config_path, output_dir, output)
+
+    # Modify base name to include leg when filtering by specific leg
+    if leg:
+        base_name = f"{base_name}_{leg}"
+
+    # Parse format list
+    formats = _parse_schedule_formats(format, derive_netcdf)
+
+    # Import generator helpers
+
+    generated_files = []
+
+    # Generate each requested format
+    for fmt in formats:
+        if fmt == "html":
+            output_file = generate_html_format(
+                cruise.config, timeline, output_dir_path, base_name
+            )
+            if output_file:
+                generated_files.append(output_file)
+
+        elif fmt == "latex":
+            output_file = generate_latex_format(
+                cruise.config, timeline, output_dir_path, base_name
+            )
+            if output_file:
+                generated_files.append(output_file)
+
+        elif fmt == "csv":
+            output_file = generate_csv_format(
+                cruise.config, timeline, output_dir_path, base_name
+            )
+            if output_file:
+                generated_files.append(output_file)
+
+        elif fmt == "netcdf":
+            output_file = generate_netcdf_format(
+                cruise.config, timeline, output_dir_path, base_name
+            )
+            if output_file:
+                generated_files.append(output_file)
+
+        elif fmt == "netcdf_specialized" and derive_netcdf:
+            specialized_files = generate_specialized_netcdf(
+                cruise.config, timeline, output_dir_path
+            )
+            generated_files.extend(specialized_files)
+
+        elif fmt == "png":
+            output_file = generate_png_format(
+                cruise,
+                timeline,
+                output_dir_path,
+                base_name,
+                bathy_source,
+                bathy_dir,
+                bathy_stride,
+                tuple(figsize) if isinstance(figsize, list) else figsize,
+                bathy_contours=bathy_contours,
+                lat_bounds=lat_bounds,
+                lon_bounds=lon_bounds,
+                no_ports=no_ports,
+                no_title=no_title,
+                no_labels=no_labels,
+                no_legend=no_legend,
+                suffix="schedule",
+                max_depth=max_depth,
+                include_eez=include_eez,
+            )
+            if output_file:
+                generated_files.append(output_file)
+
+        else:
+            logger.warning(f"Format '{fmt}' not supported or generator not available")
+
+    if generated_files:
+        logger.info(
+            f"Schedule generation complete! Generated {len(generated_files)} files"
+        )
+        return ScheduleResult(
+            timeline=timeline,
+            files_created=generated_files,
+            summary={
+                "activities": len(timeline),
+                "total_duration_hours": timeline_minutes(timeline) / 60.0,
+                "files_generated": len(generated_files),
+                "formats": list(formats),
+                "leg": leg,
+            },
+        )
+    raise CruisePlanError("Schedule generation failed: No output files were created")

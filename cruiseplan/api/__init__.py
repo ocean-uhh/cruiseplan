@@ -15,19 +15,14 @@ from .process_cruise import (
 from .run_cruise import run
 from .schedule_cruise import schedule
 from .stationplan_api import (
-    StationplanResult,
-    stationplan_forecast,
-    stationplan_forecast_kml,
-    stationplan_forecast_png,
-    stationplan_forecast_tex,
-    stationplan_list,
-    stationplan_tex,
-    stationplan_waypoints,
+    ForecastResult,
+    forecast,
+    list_activities,
 )
 from .stations_api import stations
 
 __all__ = [
-    "StationplanResult",
+    "ForecastResult",
     "bathymetry",
     "enrich",
     "map",
@@ -35,13 +30,8 @@ __all__ = [
     "process",
     "run",
     "schedule",
-    "stationplan_forecast",
-    "stationplan_forecast_kml",
-    "stationplan_forecast_png",
-    "stationplan_forecast_tex",
-    "stationplan_list",
-    "stationplan_tex",
-    "stationplan_waypoints",
+    "forecast",
+    "list_activities",
     "stations",
     "validate",
 ]

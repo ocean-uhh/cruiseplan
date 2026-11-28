@@ -161,11 +161,7 @@ def test_wait_row_in_csv_and_netcdf(tmp_path):
 
 def _forecast_outputs(tmp_path, delays):
     """Schedule pycnmix with *delays*; forecast text, waypoints and PNG from Leg2."""
-    from cruiseplan.api.stationplan_api import (
-        stationplan_forecast,
-        stationplan_forecast_png,
-        stationplan_waypoints,
-    )
+    from cruiseplan import forecast
     from cruiseplan.forecast.reader import read_schedule, stored_kind
 
     def edit(cfg):
@@ -180,9 +176,20 @@ def _forecast_outputs(tmp_path, delays):
         i for i in range(ds.sizes["obs"]) if stored_kind(ds, i) == "port" and i > 0
     )
     when = "2026-03-09T08:00"
-    text = stationplan_forecast(nc, start, when, 48).output
-    waypoints = stationplan_waypoints(nc, start, when, 48).output
-    png = stationplan_forecast_png(nc, start, when, 48, tmp_path / "f.png")
+    text = forecast(
+        nc, format="text", start_index=start, start_time=when, duration_hours=48
+    ).output
+    waypoints = forecast(
+        nc, format="waypoints", start_index=start, start_time=when, duration_hours=48
+    ).output
+    png = forecast(
+        nc,
+        format="png",
+        start_index=start,
+        start_time=when,
+        duration_hours=48,
+        output_path=tmp_path / "f.png",
+    )
     return text, waypoints, png.message
 
 

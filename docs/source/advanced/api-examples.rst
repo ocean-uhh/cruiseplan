@@ -150,6 +150,28 @@ Map
     )
     print(f"Map files: {result.files_created}")
 
+Forecast
+--------
+
+At sea, forecast the next hours from the schedule NetCDF, as
+``cruiseplan forecast`` does. ``cruiseplan.list_activities`` gives the row
+indices to anchor on.
+
+.. code-block:: python
+
+    import cruiseplan
+
+    print(cruiseplan.list_activities("data/cruise_schedule.nc").output)
+    result = cruiseplan.forecast(
+        "data/cruise_schedule.nc",
+        format="kml",
+        start_index=12,
+        start_time="2026-08-30T14:00:00",
+        duration_hours=24,
+        output_path="data/forecast.kml",
+    )
+    print(result.message)
+
 Result Types
 ============
 
