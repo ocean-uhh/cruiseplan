@@ -290,7 +290,9 @@ def schedule(
                 },
             )
         logger.error("No schedule files were generated")
-        raise CruisePlanError("Schedule generation failed: No output files were created")
+        raise CruisePlanError(
+            "Schedule generation failed: No output files were created"
+        )
 
     except Exception:
         logger.exception("Schedule generation failed")
