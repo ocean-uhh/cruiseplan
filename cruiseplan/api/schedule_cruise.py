@@ -9,8 +9,21 @@ import logging
 from pathlib import Path
 
 from cruiseplan.api.config import ScheduleConfig
+from cruiseplan.api.init_utils import (
+    _parse_schedule_formats,
+    generate_csv_format,
+    generate_html_format,
+    generate_latex_format,
+    generate_netcdf_format,
+    generate_png_format,
+    generate_specialized_netcdf,
+)
 from cruiseplan.api.types import ScheduleResult
 from cruiseplan.config.exceptions import FileError, ValidationError
+from cruiseplan.output.provenance import record_source_config
+from cruiseplan.runtime.cruise import CruiseInstance
+from cruiseplan.timeline.scheduler import generate_timeline, timeline_minutes
+from cruiseplan.utils.io import setup_output_paths, validate_input_file
 from cruiseplan.utils.logging import honors_verbose
 
 logger = logging.getLogger(__name__)
@@ -184,16 +197,10 @@ def schedule(
     >>> import xarray as xr
     >>> ds = xr.open_dataset(netcdf_file)
     """
-    from cruiseplan.api.init_utils import _parse_schedule_formats
-    from cruiseplan.output.provenance import record_source_config
-    from cruiseplan.runtime.cruise import CruiseInstance
-    from cruiseplan.timeline.scheduler import generate_timeline, timeline_minutes
-
     if figsize is None:
         figsize = [12, 8]
 
     # Validate input file path using centralized utility
-    from cruiseplan.utils.io import validate_input_file
 
     try:
         config_path = validate_input_file(config_file)
@@ -245,7 +252,6 @@ def schedule(
             )
 
         # Setup output paths using helper function
-        from cruiseplan.utils.io import setup_output_paths
 
         output_dir_path, base_name = setup_output_paths(config_file, output_dir, output)
 
@@ -257,14 +263,6 @@ def schedule(
         formats = _parse_schedule_formats(format, derive_netcdf)
 
         # Import generator helpers
-        from cruiseplan.api.init_utils import (
-            generate_csv_format,
-            generate_html_format,
-            generate_latex_format,
-            generate_netcdf_format,
-            generate_png_format,
-            generate_specialized_netcdf,
-        )
 
         generated_files = []
 

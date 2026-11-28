@@ -12,6 +12,8 @@ These modules provide the mathematical and algorithmic foundation for determinin
 distances, durations and scheduling sequences in oceanographic cruises.
 """
 
+from cruiseplan import _deprecated
+
 from .record import ActivityRecord, Timeline
 from .scheduler import generate_timeline
 
@@ -20,6 +22,4 @@ __all__ = ["ActivityRecord", "Timeline", "generate_timeline"]
 
 def __getattr__(name: str) -> object:
     """Resolve deprecated names (CruiseSchedule) with a warning."""
-    from cruiseplan import _deprecated
-
     return _deprecated.module_getattr(__name__, name, {"CruiseSchedule": Timeline})

@@ -14,7 +14,12 @@ from typing import Any, ClassVar
 import matplotlib.pyplot as plt
 from matplotlib.backend_bases import KeyEvent, MouseEvent, ResizeEvent
 
-from cruiseplan.config.activities import AreaDefinition, LineDefinition, PointDefinition
+from cruiseplan.config.activities import (
+    AreaDefinition,
+    GeoPoint,
+    LineDefinition,
+    PointDefinition,
+)
 from cruiseplan.config.cruise_config import CruiseConfig, LegDefinition
 from cruiseplan.config.values import (
     DEFAULT_ARRIVAL_PORT,
@@ -30,13 +35,13 @@ from cruiseplan.config.values import (
 )
 
 # Local Integrations
-from cruiseplan.data.bathymetry import DEPTH_CONTOURS, BathymetryManager
+from cruiseplan.data.bathymetry import DEPTH_CONTOURS, BathymetryManager, bathymetry
 from cruiseplan.data.pangaea import merge_campaign_tracks
 from cruiseplan.interactive.campaign_selector import CampaignSelector
 from cruiseplan.interactive.widgets import ModeIndicator, StatusDisplay
 from cruiseplan.output.output_utils import _positive_depth
 from cruiseplan.runtime.cruise import CruiseInstance
-from cruiseplan.utils.plot_config import get_colormap
+from cruiseplan.utils.plot_config import create_bathymetry_colormap, get_colormap
 
 logger = logging.getLogger(__name__)
 
@@ -170,8 +175,6 @@ class StationPicker:
         self.max_depth = max_depth
         self.custom_contours = custom_contours
         if max_depth is not None:
-            from cruiseplan.utils.plot_config import create_bathymetry_colormap
-
             self.bathymetry_colormap = create_bathymetry_colormap(max_depth=max_depth)
         else:
             self.bathymetry_colormap = get_colormap("bathymetry")
@@ -1092,8 +1095,6 @@ class StationPicker:
 
     def _create_line_definition(self, line_data: dict, index: int) -> LineDefinition:
         """Create a LineDefinition from raw station picker data."""
-        from cruiseplan.config.activities import GeoPoint
-
         return LineDefinition(
             name=f"Transit_{index:02d}",
             comment="Interactive transect - Review route and update operation details",
@@ -1114,8 +1115,6 @@ class StationPicker:
 
     def _create_area_definition(self, area_data: dict, index: int) -> AreaDefinition:
         """Create an AreaDefinition from raw station picker data."""
-        from cruiseplan.config.activities import GeoPoint
-
         return AreaDefinition(
             name=f"Area_{index:02d}",
             comment="Interactive area survey - Review polygon and update operation details",
@@ -1296,8 +1295,6 @@ class StationPicker:
 # Backward compatibility for tests: lazy import bathymetry when requested
 def __getattr__(name: str) -> BathymetryManager:
     if name == "bathymetry":
-        from cruiseplan.data.bathymetry import bathymetry
-
         return bathymetry
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 

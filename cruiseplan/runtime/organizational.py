@@ -16,7 +16,8 @@ from cruiseplan.config.cruise_config import (
 )
 from cruiseplan.config.ports import resolve_port_reference
 from cruiseplan.config.values import StrategyEnum
-from cruiseplan.runtime.operations import BaseOperation, DurationRules
+from cruiseplan.runtime.operations import BaseOperation, DurationRules, OperationFactory
+from cruiseplan.timeline.distance import haversine_distance
 from cruiseplan.utils.units import NM_PER_KM
 
 logger = logging.getLogger(__name__)
@@ -580,8 +581,6 @@ class Leg(BaseOrganizationUnit):
         float
             Transit duration in minutes.
         """
-        from cruiseplan.timeline.distance import haversine_distance
-
         # Calculate distance between ports
         departure_pos = (self.departure_port.latitude, self.departure_port.longitude)
         arrival_pos = (self.arrival_port.latitude, self.arrival_port.longitude)
@@ -900,8 +899,6 @@ def _activity_point(
     config: CruiseConfig, name: str, leg_name: str, which: str
 ) -> tuple[float, float] | None:
     """Return the entry or exit (lat, lon) of catalog activity ``name``, or None."""
-    from cruiseplan.timeline.scheduler import OperationFactory
-
     try:
         operation = OperationFactory(config).create_operation(name, leg_name)
     except ValueError:

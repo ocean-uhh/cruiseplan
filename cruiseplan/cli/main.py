@@ -11,6 +11,8 @@ import importlib
 import logging
 import sys
 
+from cruiseplan.cli.forecast import join_position_argv
+
 try:
     from cruiseplan._version import __version__
 except ImportError:
@@ -89,8 +91,6 @@ For detailed help on a subcommand:
     for module_path in _SUBCOMMAND_MODULES.values():
         mod = importlib.import_module(module_path)
         mod.build_parser(subparsers)
-
-    from cruiseplan.cli.forecast import join_position_argv
 
     args = parser.parse_args(join_position_argv(sys.argv[1:]))
 

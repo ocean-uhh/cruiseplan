@@ -11,8 +11,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cruiseplan.api.config import BathymetryDownloadConfig, PangaeaConfig
+from cruiseplan.api.init_utils import (
+    _handle_error_with_logging,
+    _validate_lat_lon_bounds,
+)
 from cruiseplan.api.types import BathymetryResult, PangaeaResult
 from cruiseplan.config.exceptions import ValidationError
+from cruiseplan.data.bathymetry import download_bathymetry
+from cruiseplan.data.pangaea import PangaeaManager, read_doi_list, save_campaign_data
 from cruiseplan.utils.logging import honors_verbose
 
 if TYPE_CHECKING:
@@ -99,8 +105,6 @@ def bathymetry(
     >>> # Download GEBCO2025 data to custom location
     >>> cruiseplan.bathymetry(bathy_source="gebco2025", output_dir="my_data/bathymetry")
     """
-    from cruiseplan.data.bathymetry import download_bathymetry
-
     # Use default path relative to project root if none provided
     if output_dir is None:
         # Find project root (directory containing cruiseplan package)
@@ -159,8 +163,6 @@ def _prepare_pangaea_config(
     dict
         Configuration with validated bbox, paths, and filenames
     """
-    from cruiseplan.api.init_utils import _validate_lat_lon_bounds
-
     # Validate lat/lon bounds if provided
     bbox = _validate_lat_lon_bounds(lat_bounds, lon_bounds)
     if (lat_bounds or lon_bounds) and bbox is None:
@@ -196,8 +198,6 @@ def _process_doi_file(
 ) -> tuple[list[str], list[Path]]:
     """Process DOI file input mode."""
     import shutil
-
-    from cruiseplan.data.pangaea import read_doi_list
 
     logger.info(f"Processing DOI file: '{query_terms}'")
     clean_dois = read_doi_list(query_terms)
@@ -374,8 +374,6 @@ def _fetch_and_save_datasets(
     list
         Retrieved PANGAEA datasets
     """
-    from cruiseplan.data.pangaea import PangaeaManager, save_campaign_data
-
     # Common processing for all modes - fetch detailed data
     logger.info(f"Stations file: {stations_file}")
 
@@ -508,9 +506,6 @@ def pangaea(
     >>> for campaign in result.stations_data:
     ...     print(f"Campaign: {campaign['Campaign']}, Stations: {len(campaign['Stations'])}")
     """
-    from cruiseplan.api.init_utils import _handle_error_with_logging
-    from cruiseplan.data.pangaea import PangaeaManager
-
     try:
         # Validate inputs and prepare paths
         config = _prepare_pangaea_config(

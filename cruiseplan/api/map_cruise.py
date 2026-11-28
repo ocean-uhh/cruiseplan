@@ -9,7 +9,12 @@ import logging
 from pathlib import Path
 
 from cruiseplan.api.config import MapConfig
+from cruiseplan.api.init_utils import _handle_error_with_logging, _parse_map_formats
 from cruiseplan.api.types import MapResult
+from cruiseplan.output.kml_generator import generate_kml_catalog
+from cruiseplan.output.map_generator import generate_map
+from cruiseplan.runtime.cruise import CruiseInstance
+from cruiseplan.utils.io import setup_output_paths
 from cruiseplan.utils.logging import honors_verbose
 
 logger = logging.getLogger(__name__)
@@ -157,11 +162,6 @@ def map(
     >>> # Generate KML map with custom size
     >>> cruiseplan.map(config_file="cruise.yaml", format="kml", figsize=[16, 10])
     """
-    from cruiseplan.api.init_utils import _parse_map_formats
-    from cruiseplan.output.kml_generator import generate_kml_catalog
-    from cruiseplan.output.map_generator import generate_map
-    from cruiseplan.runtime.cruise import CruiseInstance
-
     if figsize is None:
         figsize = [10, 8.1]
 
@@ -170,7 +170,6 @@ def map(
         cruise = CruiseInstance(Path(config_file))
 
         # Setup output paths using helper function
-        from cruiseplan.utils.io import setup_output_paths
 
         output_path, base_name = setup_output_paths(config_file, output_dir, output)
 
@@ -220,8 +219,6 @@ def map(
         return MapResult(map_files=generated_files, format=format, summary=summary)
 
     except Exception as e:  # noqa: BLE001 - API boundary: log and return a failed MapResult
-        from cruiseplan.api.init_utils import _handle_error_with_logging
-
         _handle_error_with_logging(e, "Map generation failed", verbose)
 
         # Return failed result

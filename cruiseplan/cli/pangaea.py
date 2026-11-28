@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import cruiseplan
+from cruiseplan.cli import handle_cli_errors
 
 
 def validate_lat_lon_bounds(
@@ -52,8 +53,6 @@ def run(args: argparse.Namespace) -> None:
 
     Delegates all business logic to the cruiseplan.pangaea() API function.
     """
-    from cruiseplan.cli import handle_cli_errors
-
     with handle_cli_errors("PANGAEA processing", args.verbose):
         if args.lat and args.lon:
             try:

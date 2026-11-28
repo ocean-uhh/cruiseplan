@@ -4,6 +4,12 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from cruiseplan.output.csv_generator import generate_csv_schedule
+from cruiseplan.output.html_generator import generate_html_schedule
+from cruiseplan.output.latex_generator import generate_latex_tables
+from cruiseplan.output.map_generator import generate_map_from_timeline
+from cruiseplan.output.netcdf_generator import NetCDFGenerator
+
 if TYPE_CHECKING:
     from cruiseplan.config.cruise_config import CruiseConfig
     from cruiseplan.runtime.cruise import CruiseInstance
@@ -132,8 +138,6 @@ def generate_html_format(
     base_name: str,
 ) -> Path | None:
     """Generate HTML schedule output."""
-    from cruiseplan.output.html_generator import generate_html_schedule
-
     output_path = output_dir_path / f"{base_name}_schedule.html"
     generate_html_schedule(cruise_config, timeline, output_path)
     logger.info(f"Generated HTML schedule: {output_path}")
@@ -147,8 +151,6 @@ def generate_latex_format(
     base_name: str,
 ) -> Path | None:
     """Generate LaTeX schedule output."""
-    from cruiseplan.output.latex_generator import generate_latex_tables
-
     latex_files = generate_latex_tables(
         cruise_config, timeline, output_dir_path, base_name
     )
@@ -166,8 +168,6 @@ def generate_csv_format(
     base_name: str,
 ) -> Path | None:
     """Generate CSV schedule output."""
-    from cruiseplan.output.csv_generator import generate_csv_schedule
-
     output_path = output_dir_path / f"{base_name}_schedule.csv"
     generate_csv_schedule(cruise_config, timeline, output_path)
     logger.info(f"Generated CSV schedule: {output_path}")
@@ -181,8 +181,6 @@ def generate_netcdf_format(
     base_name: str,
 ) -> Path | None:
     """Generate NetCDF schedule output."""
-    from cruiseplan.output.netcdf_generator import NetCDFGenerator
-
     output_path = output_dir_path / f"{base_name}_schedule.nc"
     logger.info(f"NetCDF Generator: Starting generation of {output_path}")
     logger.info(f"   Timeline contains {len(timeline)} activities")
@@ -197,8 +195,6 @@ def generate_specialized_netcdf(
     cruise_config: "CruiseConfig", timeline: list[Any], output_dir_path: Path
 ) -> list[Path]:
     """Generate specialized NetCDF files."""
-    from cruiseplan.output.netcdf_generator import NetCDFGenerator
-
     generator = NetCDFGenerator()
     specialized_files = generator.generate_all_netcdf_outputs(
         cruise_config, timeline, output_dir_path
@@ -287,8 +283,6 @@ def generate_png_format(
     Path or None
         Absolute path to the generated PNG file, or None if generation failed.
     """
-    from cruiseplan.output.map_generator import generate_map_from_timeline
-
     output_path = output_dir_path / f"{base_name}_{suffix}.png"
     logger.info(f"PNG Map Generator: Starting generation of {output_path}")
 

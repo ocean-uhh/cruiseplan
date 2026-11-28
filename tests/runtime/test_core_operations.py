@@ -98,10 +98,9 @@ class TestPointOperation:
         mock_rules = MagicMock()
         mock_rules.config = mock_config
 
-        # The duration calculator is imported inside the method
-        # So we'll mock it at the import source
+        # Patch the name where runtime.operations looks it up
         with patch(
-            "cruiseplan.timeline.duration.DurationCalculator"
+            "cruiseplan.runtime.operations.DurationCalculator"
         ) as mock_calc_class:
             mock_calc = MagicMock()
             mock_calc.calculate_ctd_time.return_value = 180.0
@@ -268,7 +267,7 @@ class TestLineOperation:
         ]  # ~111 km apart
         op = LineOperation(name="TRANS_001", route=route, speed=10.0)
 
-        with patch("cruiseplan.timeline.distance.haversine_distance") as mock_distance:
+        with patch("cruiseplan.runtime.operations.haversine_distance") as mock_distance:
             mock_distance.return_value = 111.0  # km
 
             duration = op.calculate_duration(None)
@@ -305,7 +304,7 @@ class TestLineOperation:
         mock_rules = MagicMock()
         mock_rules.config = mock_config
 
-        with patch("cruiseplan.timeline.distance.haversine_distance") as mock_distance:
+        with patch("cruiseplan.runtime.operations.haversine_distance") as mock_distance:
             mock_distance.return_value = 80.0  # km
 
             duration = op.calculate_duration(mock_rules)
@@ -319,7 +318,7 @@ class TestLineOperation:
         ]
         op = LineOperation(name="TRANS_001", route=route, speed=0.0)
 
-        with patch("cruiseplan.timeline.distance.haversine_distance") as mock_distance:
+        with patch("cruiseplan.runtime.operations.haversine_distance") as mock_distance:
             mock_distance.return_value = 100.0  # km
 
             duration = op.calculate_duration(None)  # No rules

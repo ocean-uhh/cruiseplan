@@ -16,6 +16,7 @@ from typing import Any, TextIO
 from pydantic import ValidationError
 
 from cruiseplan.api.config import EnrichConfig, ProcessConfig, ValidateConfig
+from cruiseplan.api.map_cruise import map
 from cruiseplan.api.types import EnrichResult, ProcessResult, ValidationResult
 from cruiseplan.config.exceptions import BathymetryError, FileError
 from cruiseplan.config.exceptions import ValidationError as CruisePlanValidationError
@@ -36,6 +37,7 @@ from cruiseplan.config.values import (
 )
 from cruiseplan.config.yaml_io import load_yaml, load_yaml_safe, save_yaml
 from cruiseplan.data.bathymetry import get_bathymetry_manager
+from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.runtime.validation import (
     check_complete_duplicates,
     check_cruise_metadata,
@@ -44,6 +46,7 @@ from cruiseplan.runtime.validation import (
     format_validation_warnings,
     validate_depth_accuracy,
 )
+from cruiseplan.utils.io import setup_output_paths, validate_input_file
 from cruiseplan.utils.logging import honors_verbose
 
 logger = logging.getLogger(__name__)
@@ -250,7 +253,6 @@ def _enrich_configuration(
     processed_config = _minimal_preprocess_config(config_dict)
 
     # 3. Create Cruise object
-    from cruiseplan.runtime.cruise import CruiseInstance
 
     with _validation_warning_capture() as captured_warnings:
         cruise = CruiseInstance.from_dict(processed_config, Path(config_path).name)
@@ -426,7 +428,6 @@ def enrich(
             logger.debug("Verbose logging enabled")
 
         # Validate input file path using centralized utility
-        from cruiseplan.utils.io import validate_input_file
 
         try:
             config_path = validate_input_file(config_file)
@@ -442,8 +443,6 @@ def enrich(
 
         # Setup and validate output paths
         try:
-            from cruiseplan.utils.io import setup_output_paths
-
             output_dir_path, base_name = setup_output_paths(
                 config_file, output_dir, output
             )
@@ -611,9 +610,6 @@ def _validate_configuration(
     python_warnings.showwarning = warning_handler
 
     try:
-        # Import here to avoid circular dependencies
-        from cruiseplan.runtime.cruise import CruiseInstance
-
         # Load and validate configuration
         cruise = CruiseInstance(config_path)
 
@@ -996,7 +992,6 @@ def validate(
     ...     print("✅ Configuration is valid")
     """
     # Validate input file path using centralized utility
-    from cruiseplan.utils.io import validate_input_file
 
     try:
         config_path = validate_input_file(config_file)
@@ -1255,8 +1250,6 @@ def process(
 
     logger.info(f"Processing cruise configuration: {config_file}")
 
-    from cruiseplan.utils.io import validate_input_file
-
     # Validate input file
     try:
         config_path = validate_input_file(config_file)
@@ -1307,9 +1300,6 @@ def process(
         # Step 3: Map generation (optional)
         if run_map_generation:
             logger.info("Generating cruise maps...")
-
-            # Import here to avoid circular import
-            from cruiseplan.api.map_cruise import map
 
             map_result = map(
                 config_file=enriched_config_path,  # Use enriched config if available

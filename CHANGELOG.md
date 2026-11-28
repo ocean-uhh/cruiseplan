@@ -10,6 +10,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Time windows: `time_windows: {mooring: day}` (by operation type) and `time_window: day | night | any` on a point, line or area; an operation outside its window waits for it, as a "Waiting before" row.
 
+### Changed
+
+- `OperationFactory` moved to `cruiseplan.runtime.operations`; it is still importable from `cruiseplan.timeline.scheduler`.
+- Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
+
 ## [0.6.0] - 2026-11-28
 
 ### Breaking changes

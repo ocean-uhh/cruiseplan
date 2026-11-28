@@ -14,6 +14,7 @@ import pandas as pd
 import xarray as xr
 
 from cruiseplan.timeline.record import KIND_CATEGORY, ActivityRecord, kind_of
+from cruiseplan.timeline.scheduler import apply_delays
 
 logger = logging.getLogger(__name__)
 
@@ -185,7 +186,6 @@ def _absorb_stored_delays(schedule: xr.Dataset) -> xr.Dataset:
     delays = np.nan_to_num(schedule.delay_start.values.astype(float))
     if not delays.any():
         return schedule
-    from cruiseplan.timeline.scheduler import apply_delays
 
     # No rows are added: a positive delay stays a gap before the operation
     records = apply_delays(netcdf_to_activity_records(schedule), insert_waits=False)

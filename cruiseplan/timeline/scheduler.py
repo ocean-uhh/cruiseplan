@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from cruiseplan import _deprecated
 from cruiseplan.config.activities import (
     AreaDefinition,
     LineDefinition,
@@ -25,15 +26,19 @@ from cruiseplan.config.values import (
     DEFAULT_DAY_START_HR,
     DEFAULT_MOORING_DURATION_MIN,
 )
+from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.runtime.operations import (
     AreaOperation,
     BaseOperation,
     LineOperation,
     NavigationalTransit,
+    OperationFactory,
     PointOperation,
 )
+from cruiseplan.runtime.organizational import Leg
 from cruiseplan.timeline.duration import window_wait_minutes
 from cruiseplan.timeline.record import SCIENCE_KINDS, ActivityRecord, Timeline, kind_of
+from cruiseplan.utils.units import hours_to_days
 
 if TYPE_CHECKING:
     from cruiseplan.runtime.cruise import CruiseInstance
@@ -54,62 +59,7 @@ __all__ = [
 
 def __getattr__(name: str) -> object:
     """Resolve deprecated names (CruiseSchedule) with a warning."""
-    from cruiseplan import _deprecated
-
     return _deprecated.module_getattr(__name__, name, {"CruiseSchedule": Timeline})
-
-
-# =============================================================================
-# Operation Factory
-# =============================================================================
-
-
-class OperationFactory:
-    """Factory for creating operation objects from configuration data."""
-
-    def __init__(self, config: CruiseConfig) -> None:
-        self.config = config
-
-    def create_operation(self, name: str, leg_name: str) -> BaseOperation:  # noqa: ARG002 - public signature; leg_name not used yet
-        """Create operation from configuration using catalog-based type detection."""
-        # Check each catalog to find the operation
-        catalog_checks = [
-            ("points", "point"),
-            ("ports", "point"),
-            ("lines", "line"),
-            ("areas", "area"),
-        ]
-
-        for catalog_name, operation_type in catalog_checks:
-            catalog = getattr(self.config, catalog_name, None)
-            if not catalog:
-                continue
-
-            for item in catalog:
-                if item.name == name:
-                    # Use appropriate factory based on operation type
-                    if operation_type == "point":
-                        # Special handling for ports which use PortDefinition instead of StationDefinition
-                        if catalog_name == "ports":
-                            return PointOperation.from_port(item)
-                        return PointOperation.from_pydantic(item)
-                    if operation_type == "line":
-                        return LineOperation.from_pydantic(
-                            item, self.config.default_vessel_speed_kt
-                        )
-                    if operation_type == "area":
-                        return AreaOperation.from_pydantic(item)
-
-        # Fallback: Try to resolve from global ports registry
-        try:
-            from cruiseplan.config.ports import resolve_port_reference
-
-            port_def = resolve_port_reference(name)
-            return PointOperation.from_port(port_def)
-        except ValueError:
-            pass
-
-        raise ValueError(f"Could not resolve operation: {name}")
 
 
 # =============================================================================
@@ -205,8 +155,6 @@ def fill_duration_summary(timeline: Timeline) -> str | None:
     str or None
         The summary line, or None when no operation uses the fill duration.
     """
-    from cruiseplan.utils.units import hours_to_days
-
     filled = [r for r in timeline if r.duration_is_fill]
     if not filled:
         return None
@@ -222,8 +170,6 @@ def fill_duration_summary(timeline: Timeline) -> str | None:
 
 def _calculate_transit_stats(transits: Timeline) -> dict[str, float]:
     """Count, duration, distance and mean speed of transit records."""
-    from cruiseplan.utils.units import hours_to_days
-
     if not transits:
         return {
             "count": 0,
@@ -336,8 +282,6 @@ def calculate_timeline_statistics(timeline: Timeline) -> dict[str, Any]:
         'areas', 'moorings', 'within_area_transits', 'port_transits', the
         per-leg counts, and the grouped record lists.
     """
-    from cruiseplan.utils.units import hours_to_days
-
     categorized = _categorize_activities(timeline)
 
     def calc_stats(
@@ -953,9 +897,6 @@ class TimelineGenerator:
 
     def _create_runtime_legs(self) -> list["Leg"]:
         """Create runtime legs from config."""
-        # Import here to avoid circular imports
-        from cruiseplan.runtime.organizational import Leg
-
         runtime_legs = []
         for leg_def in self.config.legs or []:
             try:
@@ -1111,17 +1052,6 @@ class TimelineGenerator:
         self, activity: PointDefinition | LineDefinition | AreaDefinition, leg: "Leg"
     ) -> BaseOperation:
         """Create operation from Pydantic definition object."""
-        from cruiseplan.config.activities import (
-            AreaDefinition,
-            LineDefinition,
-            PointDefinition,
-        )
-        from cruiseplan.runtime.operations import (
-            AreaOperation,
-            LineOperation,
-            PointOperation,
-        )
-
         if isinstance(activity, PointDefinition):
             if (
                 hasattr(activity, "operation_type")
@@ -1459,8 +1389,6 @@ def generate_cruise_schedule(
     Dict[str, Any]
         Schedule data with timeline and summary information
     """
-    from cruiseplan.runtime.cruise import CruiseInstance
-
     # Load cruise configuration
     cruise = CruiseInstance(config_path)
 
