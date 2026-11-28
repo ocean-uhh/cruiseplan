@@ -484,13 +484,9 @@ def enrich(
         )
 
     except (ConfigError, FileError, BathymetryError):
-        # Re-raise our custom exceptions as-is
+        # Re-raise our custom exceptions as-is; any other error is a bug and
+        # propagates so the CLI can show its traceback with --verbose.
         raise
-    except KeyboardInterrupt:
-        raise  # Let CLI handle this
-    except Exception as e:
-        # Wrap unexpected errors
-        raise FileError(f"Unexpected error during enrichment: {e}") from e
 
 
 # --- Validation Functions ---

@@ -480,7 +480,7 @@ class CruiseInstance:
             try:
                 departure_port = self._resolve_port_reference(leg_def.departure_port)
                 arrival_port = self._resolve_port_reference(leg_def.arrival_port)
-            except ValueError as e:
+            except UnresolvedReferenceError as e:
                 raise UnresolvedReferenceError(
                     f"Port resolution failed for leg '{leg_def.name}': {e}"
                 ) from e

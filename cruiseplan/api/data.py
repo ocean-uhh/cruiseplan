@@ -18,7 +18,7 @@ from cruiseplan.api.init_utils import (
 from cruiseplan.api.types import BathymetryResult, PangaeaResult
 from cruiseplan.data.bathymetry import download_bathymetry
 from cruiseplan.data.pangaea import PangaeaManager, read_doi_list, save_campaign_data
-from cruiseplan.exceptions import ConfigError
+from cruiseplan.exceptions import ConfigError, CruisePlanError
 from cruiseplan.utils.logging import honors_verbose
 
 if TYPE_CHECKING:
@@ -219,7 +219,7 @@ def _process_search_query(
 
         if not clean_dois:
             logger.warning("No DOIs found. Try broadening your search criteria.")
-            raise RuntimeError("No DOIs found for the given search criteria")
+            raise CruisePlanError("No DOIs found for the given search criteria")
 
         logger.info(f"Found {len(clean_dois)} datasets")
 
@@ -247,7 +247,7 @@ def _process_search_query(
         logger.exception(
             "pangaeapy not available. Please install with: pip install pangaeapy"
         )
-        raise RuntimeError(
+        raise CruisePlanError(
             "pangaeapy package not available - please install with: pip install pangaeapy"
         ) from e
 
@@ -346,7 +346,7 @@ def _fetch_and_save_datasets(
 
     if not detailed_datasets:
         logger.warning("No datasets retrieved. Check DOI list and network connection.")
-        raise RuntimeError("No datasets could be retrieved from PANGAEA")
+        raise CruisePlanError("No datasets could be retrieved from PANGAEA")
 
     # Save results using data function
     save_campaign_data(detailed_datasets, stations_file)

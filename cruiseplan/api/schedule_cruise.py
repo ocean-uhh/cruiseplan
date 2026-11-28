@@ -19,7 +19,7 @@ from cruiseplan.api.init_utils import (
     generate_specialized_netcdf,
 )
 from cruiseplan.api.types import ScheduleResult
-from cruiseplan.exceptions import ConfigError, FileError
+from cruiseplan.exceptions import ConfigError, CruisePlanError, FileError
 from cruiseplan.output.provenance import record_source_config
 from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.timeline.scheduler import generate_timeline, timeline_minutes
@@ -179,7 +179,7 @@ def schedule(
 
         if not timeline:
             logger.error("Failed to generate timeline")
-            raise RuntimeError("Failed to generate timeline")
+            raise CruisePlanError("Failed to generate timeline")
 
         # Handle format=None case (timeline only)
         if format is None:
@@ -290,7 +290,7 @@ def schedule(
                 },
             )
         logger.error("No schedule files were generated")
-        raise RuntimeError("Schedule generation failed: No output files were created")
+        raise CruisePlanError("Schedule generation failed: No output files were created")
 
     except Exception:
         logger.exception("Schedule generation failed")

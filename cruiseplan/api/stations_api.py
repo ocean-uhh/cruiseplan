@@ -16,6 +16,7 @@ from cruiseplan.config.cruise_config import CruiseConfig
 from cruiseplan.config.loader import prepare_config
 from cruiseplan.config.yaml_io import load_yaml
 from cruiseplan.data.pangaea import load_campaign_data
+from cruiseplan.exceptions import CruisePlanError
 from cruiseplan.interactive.station_picker import StationPicker
 from cruiseplan.utils.coordinates import _validate_coordinate_bounds
 from cruiseplan.utils.io import (
@@ -479,7 +480,10 @@ def stations(
         )
 
     except ImportError as e:
-        raise ImportError(f"matplotlib dependency error: {e}") from e
+        raise CruisePlanError(
+            "matplotlib is required for interactive station placement; "
+            f"install it with 'pip install matplotlib' ({e})"
+        ) from e
     except FileNotFoundError as e:
         # Provide clearer context for missing bathymetry or related data files
         raise FileNotFoundError(f"Bathymetry data error: {e}") from e

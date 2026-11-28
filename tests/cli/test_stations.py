@@ -13,6 +13,7 @@ from cruiseplan.api.stations_api import (
     load_pangaea_campaign_data,
 )
 from cruiseplan.cli.stations import run
+from cruiseplan.exceptions import CruisePlanError
 
 
 class TestPangaeaDataLoading:
@@ -221,7 +222,7 @@ class TestMainCommand:
                 quiet=False,
             )
 
-            with pytest.raises(ImportError):
+            with pytest.raises(CruisePlanError):
                 run(args)
 
     def test_main_invalid_bounds(self, tmp_path):
