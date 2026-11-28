@@ -35,7 +35,11 @@ from cruiseplan.config.values import (
 )
 
 # Local Integrations
-from cruiseplan.data.bathymetry import DEPTH_CONTOURS, BathymetryManager, bathymetry
+from cruiseplan.data.bathymetry import (
+    DEPTH_CONTOURS,
+    BathymetryManager,
+    get_bathymetry_singleton,
+)
 from cruiseplan.data.pangaea import merge_campaign_tracks
 from cruiseplan.interactive.campaign_selector import CampaignSelector
 from cruiseplan.interactive.widgets import ModeIndicator, StatusDisplay
@@ -1295,7 +1299,7 @@ class StationPicker:
 # Backward compatibility for tests: lazy import bathymetry when requested
 def __getattr__(name: str) -> BathymetryManager:
     if name == "bathymetry":
-        return bathymetry
+        return get_bathymetry_singleton()
     raise AttributeError(f"module '{__name__}' has no attribute '{name}'")
 
 

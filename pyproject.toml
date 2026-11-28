@@ -241,7 +241,6 @@ ignore_imports = [
   "cruiseplan.runtime.validation -> cruiseplan.data.bathymetry",
   # Package layout: readers do not draw; the map calls move to the plotters or the verbs.
   "cruiseplan.data.pangaea -> cruiseplan.output.map_generator",
-  "cruiseplan.data.eez_boundaries -> cruiseplan.output.map_generator",
   # Package layout: the schedule reader moves to the readers, below the writers.
   "cruiseplan.output.latex_generator -> cruiseplan.forecast.reader",
 ]

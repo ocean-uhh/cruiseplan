@@ -12,11 +12,7 @@ import logging
 import sys
 
 from cruiseplan.cli.forecast import join_position_argv
-
-try:
-    from cruiseplan._version import __version__
-except ImportError:
-    __version__ = "unknown"
+from cruiseplan.output.provenance import package_version
 
 _SUBCOMMAND_MODULES = {
     "bathymetry": "cruiseplan.cli.bathymetry",
@@ -77,7 +73,7 @@ For detailed help on a subcommand:
     )
 
     parser.add_argument(
-        "-V", "--version", action="version", version=f"%(prog)s {__version__}"
+        "-V", "--version", action="version", version=f"%(prog)s {package_version()}"
     )
 
     subparsers = parser.add_subparsers(
