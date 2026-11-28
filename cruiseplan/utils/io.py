@@ -204,11 +204,12 @@ def setup_output_paths(
         base_name = output
     else:
         # Try to get cruise name from YAML content, fallback to filename
-        try:
-            import yaml
+        from ruamel.yaml import YAML
+        from ruamel.yaml.error import YAMLError
 
+        try:
             with Path(config_file).open() as f:
-                config_data = yaml.safe_load(f)
+                config_data = YAML(typ="safe").load(f) or {}
                 cruise_name = config_data.get("cruise_name")
                 if cruise_name:
                     # Use cruise name with safe character replacement
@@ -218,7 +219,7 @@ def setup_output_paths(
                     base_name = (
                         Path(config_file).stem.replace(" ", "_").replace("/", "-")
                     )
-        except (FileNotFoundError, yaml.YAMLError, KeyError):
+        except (FileNotFoundError, YAMLError, KeyError):
             # Fallback to config file stem if YAML reading fails
             base_name = Path(config_file).stem.replace(" ", "_").replace("/", "-")
 
