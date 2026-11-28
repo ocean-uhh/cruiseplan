@@ -10,8 +10,8 @@ authors:
   orcid: https://orcid.org/0009-0007-0043-9207
   affiliation: University of Hamburg, Bundesstrasse 57, 20146 Hamburg, Germany
 title: cruiseplan
-version: 0.5.0
-date-released: 2026-11-02
+version: 0.6.0
+date-released: 2026-11-28
 url: https://github.com/ocean-uhh/cruiseplan
 repository-code: https://github.com/ocean-uhh/cruiseplan
 license: MIT
