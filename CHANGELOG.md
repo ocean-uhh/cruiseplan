@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
 ### Breaking changes
 
 Old names keep working until 0.7.0, with a warning. See the migration page, `docs/source/migrating_0_6_0.rst` ("Upgrading from 0.5 to 0.6" in the documentation), for every renamed name.
@@ -223,7 +225,8 @@ Old names keep working until 0.7.0, with a warning. See the migration page, `doc
 
 First release on PyPI.
 
-[Unreleased]: https://github.com/ocean-uhh/cruiseplan/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ocean-uhh/cruiseplan/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ocean-uhh/cruiseplan/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ocean-uhh/cruiseplan/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ocean-uhh/cruiseplan/compare/v0.3.5...v0.4.0
 [0.3.5]: https://github.com/ocean-uhh/cruiseplan/compare/v0.3.4...v0.3.5
