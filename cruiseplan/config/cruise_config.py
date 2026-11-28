@@ -466,6 +466,14 @@ class CruiseConfig(BaseModel):
             msg = "Default vessel speed must be positive"
             raise ValueError(msg)
 
+        if not 0 <= self.day_start_hour < self.day_end_hour <= 23:
+            msg = (
+                f"day_start_hour ({self.day_start_hour}) must be before day_end_hour "
+                f"({self.day_end_hour}), both hours 0-23; a day window that runs "
+                "past midnight is not supported"
+            )
+            raise ValueError(msg)
+
         if self.default_distance_between_stations_km <= 0:
             msg = "Default distance between stations must be positive"
             raise ValueError(msg)

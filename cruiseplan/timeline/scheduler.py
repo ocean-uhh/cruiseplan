@@ -19,6 +19,7 @@ from cruiseplan.config.activities import (
     PointDefinition,
 )
 from cruiseplan.config.cruise_config import ClusterDefinition, CruiseConfig
+from cruiseplan.config.fields import TIME_WINDOW_FIELD, TIME_WINDOWS_FIELD
 from cruiseplan.config.values import (
     DEFAULT_DAY_END_HR,
     DEFAULT_DAY_START_HR,
@@ -559,15 +560,21 @@ def apply_delays(
             start = wait.end_time
         window = (time_windows or {}).get(record.label)
         if insert_waits and window and record.kind not in _NOT_OPERATIONS:
+            day_minutes = 60.0 * (day_hours[1] - day_hours[0])
+            if window == "day" and actual[i] > day_minutes:
+                logger.warning(
+                    "%s takes %.0f min, longer than the day window "
+                    "%02d:00-%02d:00 (%.0f min); it starts when the window is "
+                    "open and runs over",
+                    record.label,
+                    actual[i],
+                    *day_hours,
+                    day_minutes,
+                )
             minutes = window_wait_minutes(start, actual[i], window, *day_hours)
             if minutes > 0:
                 wait = _wait_record(
-                    record,
-                    start,
-                    minutes,
-                    comment=(
-                        f"{window} window {day_hours[0]:02d}:00-{day_hours[1]:02d}:00"
-                    ),
+                    record, start, minutes, comment=_window_text(window, day_hours)
                 )
                 out.append(wait)
                 start = wait.end_time
@@ -717,6 +724,14 @@ def _shorten_before(
         f"delay_start_minutes could not be absorbed ({at_zero} at 0 min)"
     )
     return 0.0
+
+
+def _window_text(window: str, day_hours: tuple[int, int]) -> str:
+    """Return the comment of a wait for a time window, e.g. 'night window (outside 06:00-18:00)'."""
+    hours = f"{day_hours[0]:02d}:00-{day_hours[1]:02d}:00"
+    return (
+        f"day window {hours}" if window == "day" else f"night window (outside {hours})"
+    )
 
 
 def _wait_record(
@@ -910,8 +925,21 @@ class TimelineGenerator:
         own = {}
         for catalog in (self.config.points, self.config.lines, self.config.areas):
             for definition in catalog or []:
-                if getattr(definition, "time_window", None):
+                if getattr(definition, TIME_WINDOW_FIELD, None):
                     own[definition.name] = definition.time_window
+        science_types = {
+            str(record.op_type).lower()
+            for record in timeline
+            if record.kind in SCIENCE_KINDS and record.op_type
+        }
+        for key in sorted(set(by_type) - science_types):
+            logger.warning(
+                "%s: no operation has operation_type '%s'; its window is not "
+                "applied (operation types in this cruise: %s)",
+                TIME_WINDOWS_FIELD,
+                key,
+                ", ".join(sorted(science_types)) or "none",
+            )
         windows = {}
         for record in timeline:
             if record.kind not in SCIENCE_KINDS:

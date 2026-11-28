@@ -137,7 +137,7 @@ POINT_ALLOWED_FIELDS = {
     "operation_depth_m",
     "duration_minutes",
     "delay_start_minutes",
-    "time_window",
+    TIME_WINDOW_FIELD,
     "history",
     "transit_minutes",
 }
@@ -156,7 +156,7 @@ LINE_ALLOWED_FIELDS = {
     "reversible",
     "history",
     "delay_start_minutes",
-    "time_window",
+    TIME_WINDOW_FIELD,
     "transit_minutes",
 }
 
@@ -170,7 +170,7 @@ AREA_ALLOWED_FIELDS = {
     "corners",
     "history",
     "delay_start_minutes",
-    "time_window",
+    TIME_WINDOW_FIELD,
     "transit_minutes",
 }
 

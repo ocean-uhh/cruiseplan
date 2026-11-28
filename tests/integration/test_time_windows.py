@@ -10,6 +10,7 @@ and ends inside the window, and each one that had to wait has a "Waiting
 before" row with the window as its comment.
 """
 
+import logging
 import warnings
 from datetime import datetime
 from pathlib import Path
@@ -21,12 +22,13 @@ import cruiseplan
 from cruiseplan.timeline.duration import window_wait_minutes
 from cruiseplan.timeline.scheduler import timeline_minutes
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "mooring_sequence_greenland.yaml"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+FIXTURE = FIXTURES / "mooring_sequence_greenland.yaml"
 WINDOW_COMMENT = "day window 06:00-18:00"
 
 
-def _timeline(tmp_path, edit=None):
-    cfg = yaml.safe_load(FIXTURE.read_text())
+def _timeline(tmp_path, edit=None, fixture=FIXTURE):
+    cfg = yaml.safe_load(fixture.read_text())
     if edit is not None:
         edit(cfg)
     path = tmp_path / "moorings.yaml"
@@ -136,6 +138,12 @@ def test_operation_type_keys_are_case_insensitive(tmp_path):
         (datetime(2028, 6, 3, 14, 0), 240, "day", 0),
         # longer than the day window: start at 06:00 and run over
         (datetime(2028, 6, 3, 6, 0), 800, "day", 0),
+        # ...or at once when ready inside the window (no wait for the next day)
+        (datetime(2028, 6, 3, 7, 0), 800, "day", 0),
+        # ...ready before the window opens: wait for 06:00
+        (datetime(2028, 6, 3, 4, 0), 800, "day", 120),
+        # ...ready after the window closes: wait for 06:00 next day
+        (datetime(2028, 6, 3, 19, 0), 800, "day", 11 * 60),
         # a night operation arriving at 10:00 waits for 18:00
         (datetime(2028, 6, 3, 10, 0), 120, "night", 8 * 60),
         (datetime(2028, 6, 3, 22, 0), 120, "night", 0),
@@ -147,3 +155,80 @@ def test_window_wait_minutes(arrival, minutes, window, expected):
     assert window_wait_minutes(arrival, minutes, window, 6, 18) == pytest.approx(
         expected
     )
+
+
+def test_operation_longer_than_the_day_window_runs_over(tmp_path, caplog):
+    """A mooring longer than 12 h starts when the window is open, with a warning."""
+
+    points = yaml.safe_load(FIXTURE.read_text())["points"]
+    index = next(i for i, p in enumerate(points) if p["operation_type"] == "mooring")
+    name = points[index]["name"]
+
+    def edit(cfg):
+        _day_moorings(cfg)
+        cfg["points"][index]["duration_minutes"] = 800
+
+    with caplog.at_level(logging.WARNING, logger="cruiseplan"):
+        timeline = _timeline(tmp_path, edit)
+    record = next(r for r in timeline if r.label == name)
+    assert 6 <= record.start_time.hour < 18
+    assert record.duration_minutes == pytest.approx(800)
+    assert f"{name} takes 800 min, longer than the day window" in caplog.text
+
+
+def test_unknown_operation_type_in_time_windows_warns(tmp_path, caplog):
+    """A time_windows key that matches no operation type warns and changes nothing."""
+
+    def edit(cfg):
+        _day_moorings(cfg)
+        cfg["time_windows"] = {"moooring": "day"}
+
+    with caplog.at_level(logging.WARNING, logger="cruiseplan"):
+        timeline = _timeline(tmp_path, edit)
+    assert "no operation has operation_type 'moooring'" in caplog.text
+    assert not [
+        r for r in timeline if r.kind == "wait" and "window" in (r.comment or "")
+    ]
+
+
+def test_night_wait_comment_names_the_hours_outside_the_day(tmp_path):
+    """A night wait says when the operation may not run, not the day hours alone."""
+
+    def edit(cfg):
+        _day_moorings(cfg)
+        cfg["time_windows"] = {"mooring": "night"}
+
+    timeline = _timeline(tmp_path, edit)
+    comments = {r.comment for r in timeline if r.kind == "wait" and r.comment}
+    assert "night window (outside 06:00-18:00)" in comments
+
+
+def test_day_window_must_not_run_past_midnight(tmp_path):
+    """day_end_hour before day_start_hour is an error, not an empty window."""
+
+    def edit(cfg):
+        cfg["day_start_hour"] = 20
+        cfg["day_end_hour"] = 6
+        cfg["time_windows"] = {"mooring": "night"}
+
+    with pytest.raises(ValueError, match="day window that runs past midnight"):
+        _timeline(tmp_path, edit)
+
+
+def test_expanded_section_keeps_its_time_window(tmp_path):
+    """Stations expanded from a section line keep the line's time_window."""
+    cfg = yaml.safe_load((FIXTURES / "tc5_sections.yaml").read_text())
+    cfg["lines"][0]["time_window"] = "night"
+    cfg["lines"][0]["duration_minutes"] = 120
+    cfg["day_start_hour"] = 6
+    cfg["day_end_hour"] = 18
+    path = tmp_path / "sections.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        cruiseplan.enrich(config_file=path, output_dir=tmp_path, add_depths=False)
+        enriched = next(tmp_path.glob("*_enriched.yaml"))
+        timeline = cruiseplan.schedule(config_file=enriched, format=None).timeline
+    stations = [r for r in timeline if r.kind == "station"]
+    assert len(stations) > 1
+    assert all(not 6 <= r.start_time.hour < 18 for r in stations)

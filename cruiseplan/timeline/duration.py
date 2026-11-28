@@ -162,8 +162,8 @@ def window_wait_minutes(
     ``day_end_hour`` on the same day; one that would end later waits for the
     next day's start. A ``night`` operation waits for ``day_end_hour`` when it
     arrives during the day. ``any`` or no window never waits. An operation
-    longer than the day window starts at the window's start and is allowed to
-    run over.
+    longer than the day window cannot fit: it starts as soon as the window is
+    open (at once if the ship is ready inside it) and runs over.
 
     Parameters
     ----------
@@ -192,7 +192,7 @@ def window_wait_minutes(
     if arrival < day_start:
         return (day_start - arrival).total_seconds() / 60.0
     longer_than_day = duration_minutes > (day_end - day_start).total_seconds() / 60.0
-    if arrival == day_start and longer_than_day:
+    if longer_than_day and arrival < day_end:
         return 0.0
     if arrival + timedelta(minutes=duration_minutes) <= day_end:
         return 0.0
