@@ -25,14 +25,6 @@ cruiseplan.config.cruise_config module
    :show-inheritance:
    :no-index:
 
-cruiseplan.config.exceptions module
-------------------------------------
-
-.. automodule:: cruiseplan.config.exceptions
-   :members:
-   :undoc-members:
-   :show-inheritance:
-
 cruiseplan.config.fields module
 --------------------------------
 

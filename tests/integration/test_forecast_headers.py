@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import cruiseplan
-from cruiseplan.api.stationplan_api import stationplan_forecast, stationplan_waypoints
+from cruiseplan import forecast
 from cruiseplan.forecast.generator import generate_forecast
 from cruiseplan.forecast.reader import read_schedule, stored_kind
 
@@ -29,7 +29,7 @@ def schedule_nc(tmp_path_factory):
         logging.disable(logging.WARNING)
         try:
             files = cruiseplan.schedule(
-                config_file=PYCNMIX, output_dir=str(out), format="netcdf"
+                config_path=PYCNMIX, output_dir=str(out), format="netcdf"
             ).files_created
         finally:
             logging.disable(logging.NOTSET)
@@ -46,7 +46,13 @@ def _row(schedule_nc, kind, offset=0):
 def test_text_header_is_utc(schedule_nc):
     """A zoned --start-time is converted in the Start_Date header."""
     index = _row(schedule_nc, "station")
-    result = stationplan_forecast(schedule_nc, index, ZONED, duration_hours=3)
+    result = forecast(
+        schedule_nc,
+        format="text",
+        start_index=index,
+        start_time=ZONED,
+        duration_hours=3,
+    )
     assert result.success
     assert "% Start_Date = 2026/11/30 23:00 UTC" in result.output
 
@@ -54,7 +60,13 @@ def test_text_header_is_utc(schedule_nc):
 def test_waypoints_header_is_utc(schedule_nc):
     """The waypoints start_date is the UTC time, labelled."""
     index = _row(schedule_nc, "station")
-    result = stationplan_waypoints(schedule_nc, index, ZONED, 3)
+    result = forecast(
+        schedule_nc,
+        format="waypoints",
+        start_index=index,
+        start_time=ZONED,
+        duration_hours=3,
+    )
     assert result.success
     assert "% start_date = 2026-11-30T23:00:00 UTC" in result.output
 
@@ -81,8 +93,13 @@ def test_transit_row_warning_once(schedule_nc, caplog):
     ds = read_schedule(schedule_nc)
     position = (float(ds.latitude[transit + 1]), float(ds.longitude[transit + 1]))
     with caplog.at_level(logging.WARNING):
-        result = stationplan_forecast(
-            schedule_nc, transit, "2026-12-01T12:00", 6, current_position=position
+        result = forecast(
+            schedule_nc,
+            format="text",
+            start_index=transit,
+            start_time="2026-12-01T12:00",
+            duration_hours=6,
+            current_position=position,
         )
     assert result.success
     assert sum("is a transit" in r.getMessage() for r in caplog.records) == 1
@@ -102,14 +119,26 @@ def test_empty_window_names_one_row(schedule_nc):
 
 def test_tex_forecast_in_ship_time(schedule_nc, tmp_path):
     """With the ship's zone, the TeX rows are ship time and say so."""
-    from cruiseplan.api.stationplan_api import stationplan_forecast_tex
+    from cruiseplan import forecast
 
     index = _row(schedule_nc, "station")
     local = tmp_path / "local.tex"
     utc = tmp_path / "utc.tex"
-    assert stationplan_forecast_tex(schedule_nc, index, ZONED, 6, local).success
-    assert stationplan_forecast_tex(
-        schedule_nc, index, "2026-11-30T23:00", 6, utc
+    assert forecast(
+        schedule_nc,
+        format="tex",
+        start_index=index,
+        start_time=ZONED,
+        duration_hours=6,
+        output_path=local,
+    ).success
+    assert forecast(
+        schedule_nc,
+        format="tex",
+        start_index=index,
+        start_time="2026-11-30T23:00",
+        duration_hours=6,
+        output_path=utc,
     ).success
     local_tex, utc_tex = local.read_text(), utc.read_text()
     assert "LT (UTC+13:00)" in local_tex

@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import BATHY_DOWNLOAD_SOURCES, DEFAULT_BATHY_SOURCE
 
 
@@ -22,48 +21,43 @@ def run(args: argparse.Namespace) -> None:
 
     Delegates all business logic to the cruiseplan.bathymetry() API function.
     """
-    with handle_cli_errors("Download", args.verbose):
-        result = cruiseplan.bathymetry(
-            bathy_source=args.bathy_source,
-            output_dir=str(args.output_dir) if args.output_dir is not None else None,
-            citation=args.citation,
-        )
+    result = cruiseplan.bathymetry(
+        bathy_source=args.bathy_source,
+        output_dir=str(args.output_dir) if args.output_dir is not None else None,
+        citation=args.citation,
+    )
 
-        print("")
-        print("=" * 50)
-        print("Bathymetry Download Results")
-        print("=" * 50)
+    print("")
+    print("=" * 50)
+    print("Bathymetry Download Results")
+    print("=" * 50)
 
-        if result.data_file:
-            print(result)
-            print("Downloaded file:")
-            print(f"  • {result.data_file}")
+    if result.data_file:
+        print(result)
+        print("Downloaded file:")
+        print(f"  • {result.data_file}")
 
-            print("Download summary:")
-            print(f"  • Data source: {result.source}")
-            print(f"  • Output directory: {result.summary.get('output_dir', 'N/A')}")
-            if result.summary.get("file_size_mb"):
-                print(f"  • File size: {result.summary.get('file_size_mb')} MB")
+        print("Download summary:")
+        print(f"  • Data source: {result.source}")
+        print(f"  • Output directory: {result.summary.get('output_dir', 'N/A')}")
+        if result.summary.get("file_size_mb"):
+            print(f"  • File size: {result.summary.get('file_size_mb')} MB")
 
-            if args.citation:
-                print("")
-                print("Citation information:")
-                if result.source == "etopo2022":
-                    print(
-                        "  NOAA National Centers for Environmental Information. 2022."
-                    )
-                    print("  ETOPO 2022 15 Arc-Second Global Relief Model.")
-                    print("  https://doi.org/10.25921/fd45-gt74")
-                elif result.source == "gebco2025":
-                    print("  GEBCO Compilation Group (2025) GEBCO 2025 Grid")
-                    print(
-                        "  https://doi.org/10.5285/c6612cbe-50b3-0cff-e053-6c86abc09f8f"
-                    )
-        else:
-            print("Bathymetry download failed", file=sys.stderr)
-            if "error" in result.summary:
-                print(f"Error: {result.summary['error']}", file=sys.stderr)
-            sys.exit(1)
+        if args.citation:
+            print("")
+            print("Citation information:")
+            if result.source == "etopo2022":
+                print("  NOAA National Centers for Environmental Information. 2022.")
+                print("  ETOPO 2022 15 Arc-Second Global Relief Model.")
+                print("  https://doi.org/10.25921/fd45-gt74")
+            elif result.source == "gebco2025":
+                print("  GEBCO Compilation Group (2025) GEBCO 2025 Grid")
+                print("  https://doi.org/10.5285/c6612cbe-50b3-0cff-e053-6c86abc09f8f")
+    else:
+        print("Bathymetry download failed", file=sys.stderr)
+        if "error" in result.summary:
+            print(f"Error: {result.summary['error']}", file=sys.stderr)
+        sys.exit(1)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:

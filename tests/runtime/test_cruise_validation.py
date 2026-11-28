@@ -20,8 +20,8 @@ from cruiseplan.config.values import (
     DEFAULT_DEPARTURE_PORT,
     DEFAULT_START_DATE,
 )
+from cruiseplan.exceptions import UnresolvedReferenceError
 from cruiseplan.runtime.cruise import CruiseInstance
-from cruiseplan.runtime.organizational import ReferenceError
 from cruiseplan.runtime.validation import (
     clean_warning_message as _clean_warning_message,
 )
@@ -114,7 +114,7 @@ calculate_depth_via_bathymetry: false
     """
     )
 
-    with pytest.raises(ReferenceError) as exc:
+    with pytest.raises(UnresolvedReferenceError) as exc:
         CruiseInstance(bad_yaml)
 
     assert "GHOST_STATION" in str(exc.value)

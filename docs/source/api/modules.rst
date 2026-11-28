@@ -8,6 +8,7 @@ CruisePlan API
    cruiseplan.cli
    cruiseplan.config
    cruiseplan.data
+   cruiseplan.exceptions
    cruiseplan.interactive
    cruiseplan.output
    cruiseplan.runtime

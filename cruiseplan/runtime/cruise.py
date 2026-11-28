@@ -22,11 +22,11 @@ from cruiseplan.config.loader import prepare_config
 from cruiseplan.config.ports import resolve_port_reference
 from cruiseplan.config.values import StrategyEnum
 from cruiseplan.config.yaml_io import load_yaml
+from cruiseplan.exceptions import UnresolvedReferenceError
 from cruiseplan.runtime import enrichment, serialization
 from cruiseplan.runtime.organizational import (
     Cluster,
     Leg,
-    ReferenceError,
 )
 from cruiseplan.runtime.serialization import deserialize_inline_definition
 
@@ -84,7 +84,7 @@ class CruiseInstance:
             If the YAML file cannot be parsed.
         ValidationError
             If the configuration does not match the expected schema.
-        ReferenceError
+        UnresolvedReferenceError
             If referenced points or lines are not found in the catalog.
         """
         self.config_path = Path(config_path)
@@ -149,7 +149,7 @@ class CruiseInstance:
 
         Raises
         ------
-        ReferenceError
+        UnresolvedReferenceError
             If any referenced station or transit ID is not found in the
             corresponding registry.
         """
@@ -197,14 +197,14 @@ class CruiseInstance:
 
         Raises
         ------
-        ReferenceError
+        UnresolvedReferenceError
             If any string reference is not found in the registry.
         """
         resolved_items = []
         for item in items:
             if isinstance(item, str):
                 if item not in registry:
-                    raise ReferenceError(
+                    raise UnresolvedReferenceError(
                         f"{type_label} ID '{item}' referenced in schedule but not found in Catalog."
                     )
                 resolved_items.append(registry[item])
@@ -234,7 +234,7 @@ class CruiseInstance:
 
         Raises
         ------
-        ReferenceError
+        UnresolvedReferenceError
             If any string reference is not found in any registry.
         """
         resolved_items = []
@@ -248,7 +248,7 @@ class CruiseInstance:
                 elif item in self.area_registry:
                     resolved_items.append(self.area_registry[item])
                 else:
-                    raise ReferenceError(
+                    raise UnresolvedReferenceError(
                         f"Activity ID '{item}' not found in any Catalog (Points, Lines, Areas)."
                     )
             elif isinstance(item, dict):
@@ -281,7 +281,7 @@ class CruiseInstance:
 
         Raises
         ------
-        ReferenceError
+        UnresolvedReferenceError
             If string reference is not found in catalog or global registry.
         """
         # Catch-all for any port-like object at the beginning
@@ -312,7 +312,7 @@ class CruiseInstance:
                 if isinstance(catalog_port, dict):
                     return PointDefinition(**catalog_port)
                 # Handle unexpected type in catalog
-                raise ReferenceError(
+                raise UnresolvedReferenceError(
                     f"Unexpected type in port catalog: {type(catalog_port)}"
                 )
 
@@ -320,11 +320,11 @@ class CruiseInstance:
             try:
                 return resolve_port_reference(port_ref, port_catalog=self.port_registry)
             except ValueError as e:
-                raise ReferenceError(
+                raise UnresolvedReferenceError(
                     f"Port reference '{port_ref}' not found in catalog or global registry: {e}"
                 ) from e
 
-        raise ReferenceError(f"Invalid port reference type: {type(port_ref)}")
+        raise UnresolvedReferenceError(f"Invalid port reference type: {type(port_ref)}")
 
     # TODO check is this pydantic or yaml-based, if yaml-based can we use vocabulary.py for DEPARTURE_PORT_FIELD and ARRIVAL_PORT_FIELD?
     def _resolve_config_ports(self) -> None:
@@ -463,7 +463,7 @@ class CruiseInstance:
         ------
         ValueError
             If leg is missing required departure_port or arrival_port.
-        ReferenceError
+        UnresolvedReferenceError
             If port references cannot be resolved.
         """
         runtime_legs = []
@@ -480,8 +480,8 @@ class CruiseInstance:
             try:
                 departure_port = self._resolve_port_reference(leg_def.departure_port)
                 arrival_port = self._resolve_port_reference(leg_def.arrival_port)
-            except ValueError as e:
-                raise ReferenceError(
+            except UnresolvedReferenceError as e:
+                raise UnresolvedReferenceError(
                     f"Port resolution failed for leg '{leg_def.name}': {e}"
                 ) from e
 
@@ -586,7 +586,7 @@ class CruiseInstance:
         ------
         ValidationError
             If the configuration does not match the expected schema.
-        ReferenceError
+        UnresolvedReferenceError
             If referenced points or lines are not found in the catalog.
 
         Examples

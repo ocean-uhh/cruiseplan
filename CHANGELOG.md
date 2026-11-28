@@ -8,16 +8,27 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `cruiseplan.forecast(schedule_path, format=...)`: the forecast as an API verb, with the options of `cruiseplan forecast` (#TBD).
 - Time windows: `time_windows: {mooring: day}` (by operation type) and `time_window: day | night | any` on a point, line or area; an operation outside its window waits for it, as a "Waiting before" row.
 
 ### Changed
 
+- One base class for errors about the user's input, `cruiseplan.CruisePlanError`; error classes in `cruiseplan.exceptions` (#TBD).
+- Every CLI command reports an error as one line on stderr with exit status 1 (#TBD).
+- The verbs raise `CruisePlanError` instead of `RuntimeError` (no PANGAEA results, no timeline, no output files) and instead of `ImportError` (matplotlib missing for `stations`); they no longer log a traceback before raising (#TBD).
 - `OperationFactory` moved to `cruiseplan.runtime.operations`; it is still importable from `cruiseplan.timeline.scheduler`.
 - Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
 - The cruiseplan version in outputs and `cruiseplan --version` comes from the installed package metadata.
 
+### Deprecated
+
+- The verbs' `config_file=` is `config_path=`, and options are keyword-only; the old keyword and options by position warn until 0.8.0 (#TBD).
+- `cruiseplan.ValidationError` → `cruiseplan.ConfigError`, `cruiseplan.config.exceptions.*` → `cruiseplan.exceptions.*`, `runtime.organizational.ReferenceError` → `UnresolvedReferenceError`; removed in 0.8.0 (#TBD).
+- The six `stationplan_*` functions → `cruiseplan.forecast(..., format=)`, `stationplan_list` → `list_activities`, `StationplanResult` → `ForecastResult`, `schedule_file=` → `schedule_path=`; removed in 0.8.0 (#TBD).
+
 ### Removed
 
+- `bathymetry_with_config`, `enrich_with_config`, `map_with_config`, `pangaea_with_config`, `process_with_config`, `schedule_with_config`, `stations_with_config`, `validate_with_config` and their option classes (`cruiseplan.api.config`); use the keyword verbs (#TBD).
 - `cruiseplan.timeline.scheduler.generate_cruise_schedule`: unused, and its `validate_depths=True` path imported a module that does not exist; use `cruiseplan.schedule`.
 - `cruiseplan.data.eez_boundaries.get_cruise_area_bbox`: unused.
 

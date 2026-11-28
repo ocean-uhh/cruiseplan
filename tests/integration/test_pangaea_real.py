@@ -418,7 +418,7 @@ def test_api_pangaea_error_handling_integration(tmp_path):
 
     # Test invalid latitude bounds
     with pytest.raises(
-        cruiseplan.ValidationError, match="Invalid latitude/longitude bounds"
+        cruiseplan.ConfigError, match="Invalid latitude/longitude bounds"
     ):
         cruiseplan.pangaea(
             query_terms="CTD",
@@ -430,7 +430,7 @@ def test_api_pangaea_error_handling_integration(tmp_path):
 
     # Test search that should return no results (very specific impossible query)
     with pytest.raises(
-        RuntimeError, match="No DOIs found for the given search criteria"
+        cruiseplan.CruisePlanError, match="No DOIs found for the given search criteria"
     ):
         cruiseplan.pangaea(
             query_terms="zzzzz_impossible_query_12345",
@@ -444,7 +444,7 @@ def test_api_pangaea_error_handling_integration(tmp_path):
     # This should trigger search mode instead of file mode since file doesn't exist
     # and "nonexistent.txt" doesn't look like a DOI
     with pytest.raises(
-        RuntimeError, match="No DOIs found for the given search criteria"
+        cruiseplan.CruisePlanError, match="No DOIs found for the given search criteria"
     ):
         cruiseplan.pangaea(
             query_terms=str(nonexistent_file),

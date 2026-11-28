@@ -29,6 +29,7 @@ from cruiseplan.runtime.cruise import CruiseInstance
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 PYCNMIX = Path(__file__).parents[2] / "data" / "pycnmix-2026-v1.yaml"
 PAGE = Path(__file__).parents[2] / "docs" / "source" / "migrating_0_6_0.rst"
+PAGE_NEXT = Path(__file__).parents[2] / "docs" / "source" / "migrating_0_7_0.rst"
 MODELS = (
     CruiseConfig,
     LegDefinition,
@@ -50,13 +51,16 @@ def _fields() -> set[str]:
 
 def _schedule(path: Path) -> list:
     """Records of a config, without writing files."""
-    return cruiseplan.schedule(config_file=path, format=None).timeline
+    return cruiseplan.schedule(config_path=path, format=None).timeline
 
 
 def test_removal_version_is_after_this_version():
     """An entry must be removed once its removal release is reached."""
     assert Version(_deprecated.REMOVED_IN) > Version(version("cruiseplan")), (
         "remove the entries of cruiseplan._deprecated (their release is due)"
+    )
+    assert Version(_deprecated.REMOVED_IN_NEXT) > Version(version("cruiseplan")), (
+        "remove the RENAMED_NEXT entries of cruiseplan._deprecated (their release is due)"
     )
 
 
@@ -76,11 +80,14 @@ def test_yaml_key_table_covers_every_renamed_key():
         assert old not in fields
 
 
-@pytest.mark.parametrize("old", sorted(_deprecated.RENAMED))
+@pytest.mark.parametrize(
+    "old", sorted(_deprecated.RENAMED) + sorted(_deprecated.RENAMED_NEXT)
+)
 def test_every_old_api_name_resolves_and_warns(old):
-    """CruiseSchedule and friends still resolve to the new object, with a warning."""
+    """CruiseSchedule, ValidationError and friends resolve to the new object, with a warning."""
     module, _, attr = old.rpartition(".")
-    new_module, _, new_attr = _deprecated.RENAMED[old].rpartition(".")
+    new = {**_deprecated.RENAMED, **_deprecated.RENAMED_NEXT}[old]
+    new_module, _, new_attr = new.rpartition(".")
     with pytest.warns(DeprecationWarning, match=re.escape(_deprecated.message(old))):
         obj = getattr(importlib.import_module(module), attr)
     assert obj is getattr(importlib.import_module(new_module), new_attr)
@@ -123,7 +130,7 @@ def test_old_keys_fixture_schedules_like_the_new_one(caplog):
 def test_enrich_writes_the_new_keys(tmp_path):
     """Enriching the old-keys fixture writes only the new key names."""
     result = cruiseplan.enrich(
-        config_file=FIXTURES / "tc4_mixed_ops_old_keys.yaml",
+        config_path=FIXTURES / "tc4_mixed_ops_old_keys.yaml",
         output_dir=str(tmp_path),
         add_depths=False,
     )
@@ -201,6 +208,64 @@ def test_migration_page_lists_every_entry(table):
     pairs = _table_pairs(PAGE.read_text(encoding="utf-8"))
     for old, new in table.items():
         assert (old, new) in pairs, f"{old} -> {new} missing from {PAGE.name}"
+
+
+def test_next_migration_page_lists_every_renamed_name():
+    """The 0.7.0 migration page has a row old -> new for each RENAMED_NEXT entry."""
+    pairs = _table_pairs(PAGE_NEXT.read_text(encoding="utf-8"))
+    for old, new in _deprecated.RENAMED_NEXT.items():
+        assert (old, new) in pairs, f"{old} -> {new} missing from {PAGE_NEXT.name}"
+
+
+def test_next_migration_page_lists_every_replaced_function():
+    """The 0.7.0 migration page has a row old -> new call for each REPLACED_NEXT entry."""
+    pairs = _table_pairs(PAGE_NEXT.read_text(encoding="utf-8"))
+    for old, new in _deprecated.REPLACED_NEXT.items():
+        assert (old, new) in pairs, f"{old} -> {new} missing from {PAGE_NEXT.name}"
+
+
+def test_replaced_function_warns_and_matches_forecast(tmp_path):
+    """stationplan_tex still works, warns with the new call, and equals forecast(format='tex')."""
+    files = cruiseplan.schedule(
+        FIXTURES / "tc1_single.yaml", output_dir=str(tmp_path), format="netcdf"
+    ).files_created
+    nc = next(Path(f) for f in files if str(f).endswith("_schedule.nc"))
+    with pytest.warns(DeprecationWarning, match=r"forecast\(\.\.\., format='tex'\)"):
+        old = cruiseplan.stationplan_tex(schedule_file=nc).output
+    assert old == cruiseplan.forecast(nc, format="tex").output
+
+
+def test_old_verb_keyword_warns_and_works():
+    """schedule(config_file=) still schedules, with a warning naming config_path=."""
+    path = FIXTURES / "tc1_single.yaml"
+    with pytest.warns(
+        DeprecationWarning, match=r"schedule\(config_file=\).*config_path="
+    ):
+        old = cruiseplan.schedule(config_file=path, format=None).timeline
+    new = cruiseplan.schedule(path, format=None).timeline
+    assert [r.to_dict() for r in old] == [r.to_dict() for r in new]
+
+
+def test_verb_options_by_position_warn_and_work(tmp_path):
+    """An option given by position still reaches its parameter, with a warning."""
+    path = FIXTURES / "tc1_single.yaml"
+    with pytest.warns(DeprecationWarning, match="give them by keyword"):
+        result = cruiseplan.validate(path, "gebco2025", str(tmp_path), False)
+    assert result.success
+
+
+def test_old_and_new_verb_keyword_together_is_an_error():
+    """config_file= and config_path= together are ambiguous."""
+    path = FIXTURES / "tc1_single.yaml"
+    with pytest.raises(TypeError, match="both config_file= and config_path="):
+        cruiseplan.schedule(config_file=path, config_path=path, format=None)
+
+
+def test_next_migration_page_lists_every_renamed_keyword():
+    """The 0.7.0 migration page has a row for each renamed verb keyword."""
+    pairs = _table_pairs(PAGE_NEXT.read_text(encoding="utf-8"))
+    for old, new in _deprecated.RENAMED_KEYWORDS_NEXT.items():
+        assert (f"{old}=", f"{new}=") in pairs, f"{old}= missing from {PAGE_NEXT.name}"
 
 
 def test_migration_page_lists_removed_keys():

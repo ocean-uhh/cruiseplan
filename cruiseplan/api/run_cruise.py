@@ -8,14 +8,17 @@ Enrichment runs once; both steps work from the same config.
 
 from pathlib import Path
 
+from cruiseplan import _deprecated
 from cruiseplan.api.process_cruise import process
 from cruiseplan.api.schedule_cruise import schedule
 from cruiseplan.api.types import ProcessResult, ScheduleResult
 from cruiseplan.data.bathymetry import shared_bathymetry
 
 
+@_deprecated.verb
 def run(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     output_dir: str = "data",
     leg: str | None = None,
     bathy_source: str = "gebco2025",
@@ -42,7 +45,7 @@ def run(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML cruise configuration file
     output_dir : str, optional
         Output directory for all generated files (default: "data")
@@ -114,15 +117,15 @@ def run(
 
     # One bathymetry file handle (and one missing-file warning) for the whole run
     with shared_bathymetry():
-        process_result = process(config_file=config_file, **shared)
+        process_result = process(config_path=config_path, **shared)
 
         if process_result.config is None:
             raise RuntimeError(
-                f"Process step failed for {config_file}; schedule not run."
+                f"Process step failed for {config_path}; schedule not run."
             )
 
         schedule_result = schedule(
-            config_file=process_result.config,
+            config_path=process_result.config,
             leg=leg,
             **shared,
         )

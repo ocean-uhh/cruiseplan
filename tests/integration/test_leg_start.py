@@ -25,9 +25,9 @@ def _timeline(path, caplog=None):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if caplog is None:
-            return cruiseplan.schedule(config_file=path, format=None).timeline
+            return cruiseplan.schedule(config_path=path, format=None).timeline
         with caplog.at_level(logging.WARNING, logger="cruiseplan.timeline.scheduler"):
-            return cruiseplan.schedule(config_file=path, format=None).timeline
+            return cruiseplan.schedule(config_path=path, format=None).timeline
 
 
 def _write(tmp_path, edit):
@@ -198,7 +198,7 @@ def test_leg_scheduled_alone_starts_at_its_given_start():
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        tl = cruiseplan.schedule(config_file=PYCNMIX, format=None, leg="Leg3").timeline
+        tl = cruiseplan.schedule(config_path=PYCNMIX, format=None, leg="Leg3").timeline
     assert tl[0].kind == "port"
     assert tl[0].start_time == datetime(2026, 3, 17, 12, 0)
     hand = hand_schedule(yaml.safe_load(PYCNMIX.read_text()), only="Leg3")
@@ -246,7 +246,7 @@ def test_bad_leg_time_fails_validation(tmp_path, field, value, message):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         result = cruiseplan.validate(
-            config_file=_write(tmp_path, edit), check_depths=False
+            config_path=_write(tmp_path, edit), check_depths=False
         )
     assert not result.success
     assert any(message in e for e in result.errors), result.errors
@@ -259,7 +259,7 @@ def test_enrich_keeps_leg_times(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         result = cruiseplan.enrich(
-            config_file=PYCNMIX,
+            config_path=PYCNMIX,
             output_dir=str(tmp_path),
             add_depths=False,
             add_coords=False,

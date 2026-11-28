@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -26,67 +25,65 @@ def run(args: argparse.Namespace) -> None:
 
     Delegates all business logic to the cruiseplan.process() API function.
     """
-    verbose = getattr(args, "verbose", False)
-    with handle_cli_errors("process", verbose):
-        format_list = getattr(args, "format", None)
-        format_str = ",".join(format_list) if format_list else "all"
-        result = cruiseplan.process(
-            config_file=args.config_file,
-            output_dir=str(getattr(args, "output_dir", "data")),
-            output=getattr(args, "output", None),
-            bathy_source=getattr(args, "bathy_source", "gebco2025"),
-            bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
-            add_depths=not (
-                getattr(args, "no_enrich", False) or getattr(args, "no_depths", False)
-            ),
-            add_coords=not (
-                getattr(args, "no_enrich", False) or getattr(args, "no_coords", False)
-            ),
-            expand_sections=not (
-                getattr(args, "no_enrich", False) or getattr(args, "no_sections", False)
-            ),
-            run_validation=not getattr(args, "no_validate", False),
-            run_map_generation=not getattr(args, "no_map", False),
-            depth_check=not getattr(args, "no_depth_check", False),
-            tolerance=getattr(args, "tolerance", 10.0),
-            format=format_str,
-            bathy_stride=getattr(args, "bathy_stride", 10),
-            bathy_contours=getattr(args, "bathy_contours", None),
-            lat_bounds=getattr(args, "lat", None),
-            lon_bounds=getattr(args, "lon", None),
-            figsize=getattr(args, "figsize", None),
-            no_ports=getattr(args, "no_ports", False),
-            no_title=getattr(args, "no_title", False),
-            no_labels=getattr(args, "no_labels", False),
-            no_legend=getattr(args, "no_legend", False),
-            verbose=getattr(args, "verbose", False),
-            max_depth=getattr(args, "max_depth", None),
-            include_eez=getattr(args, "eez", False),
-        )
+    format_list = getattr(args, "format", None)
+    format_str = ",".join(format_list) if format_list else "all"
+    result = cruiseplan.process(
+        config_path=args.config_path,
+        output_dir=str(getattr(args, "output_dir", "data")),
+        output=getattr(args, "output", None),
+        bathy_source=getattr(args, "bathy_source", "gebco2025"),
+        bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
+        add_depths=not (
+            getattr(args, "no_enrich", False) or getattr(args, "no_depths", False)
+        ),
+        add_coords=not (
+            getattr(args, "no_enrich", False) or getattr(args, "no_coords", False)
+        ),
+        expand_sections=not (
+            getattr(args, "no_enrich", False) or getattr(args, "no_sections", False)
+        ),
+        run_validation=not getattr(args, "no_validate", False),
+        run_map_generation=not getattr(args, "no_map", False),
+        depth_check=not getattr(args, "no_depth_check", False),
+        tolerance=getattr(args, "tolerance", 10.0),
+        format=format_str,
+        bathy_stride=getattr(args, "bathy_stride", 10),
+        bathy_contours=getattr(args, "bathy_contours", None),
+        lat_bounds=getattr(args, "lat", None),
+        lon_bounds=getattr(args, "lon", None),
+        figsize=getattr(args, "figsize", None),
+        no_ports=getattr(args, "no_ports", False),
+        no_title=getattr(args, "no_title", False),
+        no_labels=getattr(args, "no_labels", False),
+        no_legend=getattr(args, "no_legend", False),
+        verbose=getattr(args, "verbose", False),
+        max_depth=getattr(args, "max_depth", None),
+        include_eez=getattr(args, "eez", False),
+    )
 
-        print("")
-        print("=" * 50)
-        print("Processing Results")
-        print("=" * 50)
+    print("")
+    print("=" * 50)
+    print("Processing Results")
+    print("=" * 50)
 
-        if result.config:
-            print(result)
-            print("Generated files:")
-            for file_path in result.files_created:
-                print(f"  • {file_path}")
+    if result.config:
+        print(result)
+        print("Generated files:")
+        for file_path in result.files_created:
+            print(f"  • {file_path}")
 
-            print("Processing summary:")
-            print(f"  • Config file: {result.summary.get('config_file', 'N/A')}")
-            print(f"  • Files generated: {result.summary.get('files_generated', 0)}")
-            if result.summary.get("enrichment_run"):
-                print("  - Enrichment completed")
-            if result.summary.get("validation_run"):
-                print("  - Validation completed")
-            if result.summary.get("map_generation_run"):
-                print("  - Map generation completed")
-        else:
-            print("Processing failed")
-            sys.exit(1)
+        print("Processing summary:")
+        print(f"  • Config file: {result.summary.get('config_file', 'N/A')}")
+        print(f"  • Files generated: {result.summary.get('files_generated', 0)}")
+        if result.summary.get("enrichment_run"):
+            print("  - Enrichment completed")
+        if result.summary.get("validation_run"):
+            print("  - Validation completed")
+        if result.summary.get("map_generation_run"):
+            print("  - Map generation completed")
+    else:
+        print("Processing failed")
+        sys.exit(1)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -113,9 +110,9 @@ Examples:
         """,
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="Input YAML configuration file",
     )
     p.add_argument("--no-enrich", action="store_true", help="Skip enrichment step")

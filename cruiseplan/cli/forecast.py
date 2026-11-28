@@ -11,15 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from cruiseplan.api.stationplan_api import (
-    stationplan_forecast,
-    stationplan_forecast_kml,
-    stationplan_forecast_png,
-    stationplan_forecast_tex,
-    stationplan_tex,
-    stationplan_waypoints,
-)
-from cruiseplan.cli import handle_cli_errors
+import cruiseplan
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -31,45 +23,40 @@ def run(args: argparse.Namespace) -> None:
     """
     Thin CLI wrapper for forecast command.
 
-    Delegates all business logic to the cruiseplan.api.stationplan_api functions.
+    Delegates to :func:`cruiseplan.forecast`.
 
     Parameters
     ----------
     args : argparse.Namespace
         Parsed command-line arguments containing schedule file and operation mode.
     """
-    with handle_cli_errors("forecast", getattr(args, "verbose", False)):
-        schedule_file = args.schedule_file
-        if not schedule_file.exists():
-            print(f"ERROR: Schedule file not found: {schedule_file}", file=sys.stderr)
-            sys.exit(1)
-            return
+    schedule_path = args.schedule_path
+    if not schedule_path.exists():
+        print(f"ERROR: Schedule file not found: {schedule_path}", file=sys.stderr)
+        sys.exit(1)
+        return
 
-        if args.output and args.output.is_absolute():
-            print(
-                "ERROR: --output must be a relative filename; use --output-dir for the directory",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-            return
+    if args.output and args.output.is_absolute():
+        print(
+            "ERROR: --output must be a relative filename; use --output-dir for the directory",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+        return
 
-        has_index = args.start_index is not None
-        has_time = args.start_time is not None
-        if has_index != has_time:
-            missing = "--start-time" if has_index else "--start-index"
-            given = "--start-index" if has_index else "--start-time"
-            print(
-                f"ERROR: {given} requires {missing} — both must be provided together",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-            return
+    has_index = args.start_index is not None
+    has_time = args.start_time is not None
+    if has_index != has_time:
+        missing = "--start-time" if has_index else "--start-index"
+        given = "--start-index" if has_index else "--start-time"
+        print(
+            f"ERROR: {given} requires {missing} — both must be provided together",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+        return
 
-        format_type = args.format
-        if has_index and has_time:
-            _run_forecast_mode(args, schedule_file, format_type)
-        else:
-            _run_static_mode(args, schedule_file, format_type)
+    _write_forecast(args, schedule_path, args.format)
 
 
 def _resolve_output_path(
@@ -102,144 +89,51 @@ def _resolve_output_path(
     return args.output_dir / args.output
 
 
-def _run_forecast_mode(
-    args: argparse.Namespace, schedule_file: Path, format_type: str
+#: What each format writes: file suffix, suffixes swapped for it, and the message.
+_FORMAT_OUTPUT = {
+    "text": (".txt", None, None),
+    "tex": (".tex", None, None),
+    "waypoints": (".txt", None, "Generated bridge waypoints"),
+    "kml": (".kml", {".txt", ".tex", ".png"}, "Generated KML forecast"),
+    "png": (".png", {".txt", ".tex", ".kml"}, "Generated PNG forecast map"),
+}
+
+
+def _write_forecast(
+    args: argparse.Namespace, schedule_path: Path, format_type: str
 ) -> None:
-    """
-    Dispatch to the correct format handler for forecast mode.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; ``args.start_index`` and ``args.start_time`` must be set.
-    schedule_file : Path
-        NetCDF schedule file.
-    format_type : str
-        One of ``"tex"``, ``"waypoints"``, ``"kml"``, ``"png"``, or ``"text"``.
-    """
-    if format_type == "tex":
-        _forecast_tex(args, schedule_file)
-    elif format_type == "waypoints":
-        _forecast_waypoints(args, schedule_file)
-    elif format_type == "kml":
-        _forecast_kml(args, schedule_file)
-    elif format_type == "png":
-        _forecast_png(args, schedule_file)
-    else:
-        _forecast_text(args, schedule_file)
-
-
-def _forecast_tex(args: argparse.Namespace, schedule_file: Path) -> None:
-    """
-    Generate a TeX workplan for the forecast window.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; reads output, logo, number, title, start_index,
-        start_time, duration, current_position.
-    schedule_file : Path
-        NetCDF schedule file.
-    """
-    output_path = _resolve_output_path(args, ".tex")
-    result = stationplan_forecast_tex(
-        schedule_file=schedule_file,
+    """Run :func:`cruiseplan.forecast` for one format and report what it wrote."""
+    windowed = args.start_index is not None
+    if not windowed and format_type in ("kml", "png"):
+        print(
+            f"ERROR: {format_type.upper()} format requires --start-index and --start-time",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not windowed and format_type == "text":
+        print(
+            "ERROR: Must specify --start-index and --start-time, or --format tex/waypoints",
+            file=sys.stderr,
+        )
+        print(
+            "   Use 'cruiseplan forecast --help' for usage information",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    suffix, swapped, done = _FORMAT_OUTPUT[format_type]
+    output_path = _resolve_output_path(args, suffix, swapped)
+    result = cruiseplan.forecast(
+        schedule_path,
+        format=format_type,
         start_index=args.start_index,
         start_time=args.start_time,
         duration_hours=args.duration,
-        output_path=output_path,
+        transit_speed=args.transit_speed,
+        current_position=_parse_current_position(args),
+        output_path=None if format_type == "text" else output_path,
         logo_path=args.logo,
         workplan_number=args.number,
         cruise_title=args.title,
-        current_position=_parse_current_position(args),
-    )
-    if result.success:
-        print(f"Generated TeX forecast: {result.output}")
-    else:
-        print(f"ERROR: {result.message}", file=sys.stderr)
-        sys.exit(1)
-
-
-def _forecast_waypoints(args: argparse.Namespace, schedule_file: Path) -> None:
-    """
-    Generate bridge waypoints for the forecast window.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; reads output, current_position, start_index,
-        start_time, duration.
-    schedule_file : Path
-        NetCDF schedule file.
-    """
-    current_position = _parse_current_position(args)
-    output_path = _resolve_output_path(args, ".txt")
-    result = stationplan_waypoints(
-        schedule_file=schedule_file,
-        start_index=args.start_index,
-        start_time=args.start_time,
-        duration_hours=args.duration,
-        current_position=current_position,
-        output_path=output_path,
-    )
-    if result.success:
-        if output_path:
-            print(f"Generated bridge waypoints: {result.output}")
-        else:
-            print(result.output)
-    else:
-        print(f"ERROR: {result.message}", file=sys.stderr)
-        sys.exit(1)
-
-
-def _forecast_kml(args: argparse.Namespace, schedule_file: Path) -> None:
-    """
-    Generate a KML forecast track.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; reads output, start_index, start_time, duration,
-        current_position.
-    schedule_file : Path
-        NetCDF schedule file.
-    """
-    output_path = _resolve_output_path(args, ".kml", {".txt", ".tex", ".png"})
-    result = stationplan_forecast_kml(
-        schedule_file=schedule_file,
-        start_index=args.start_index,
-        start_time=args.start_time,
-        duration_hours=args.duration,
-        output_path=output_path,
-        current_position=_parse_current_position(args),
-    )
-    if result.success:
-        print(f"Generated KML forecast: {result.output}")
-    else:
-        print(f"ERROR: {result.message}", file=sys.stderr)
-        sys.exit(1)
-
-
-def _forecast_png(args: argparse.Namespace, schedule_file: Path) -> None:
-    """
-    Generate a PNG map for the forecast window.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; reads output, bathy_source, bathy_dir, bathy_stride,
-        figsize, lat, lon, max_depth, bathy_contours, no_title, no_labels,
-        no_legend, start_index, start_time, duration, current_position.
-    schedule_file : Path
-        NetCDF schedule file.
-    """
-    output_path = _resolve_output_path(args, ".png", {".txt", ".tex", ".kml"})
-    result = stationplan_forecast_png(
-        schedule_file=schedule_file,
-        start_index=args.start_index,
-        start_time=args.start_time,
-        duration_hours=args.duration,
-        output_path=output_path,
         bathy_source=args.bathy_source,
         bathy_dir=args.bathy_dir,
         bathy_stride=args.bathy_stride,
@@ -251,123 +145,29 @@ def _forecast_png(args: argparse.Namespace, schedule_file: Path) -> None:
         no_title=args.no_title,
         no_labels=args.no_labels,
         no_legend=args.no_legend,
-        current_position=_parse_current_position(args),
-    )
-    if result.success:
-        print(f"Generated PNG forecast map: {result.output}")
-    else:
-        print(f"ERROR: {result.message}", file=sys.stderr)
-        sys.exit(1)
-
-
-def _forecast_text(args: argparse.Namespace, schedule_file: Path) -> None:
-    """
-    Generate a plain-text rolling forecast.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args; reads output, transit_speed, start_index,
-        start_time, duration, current_position.
-    schedule_file : Path
-        NetCDF schedule file.
-    """
-    result = stationplan_forecast(
-        schedule_file=schedule_file,
-        start_index=args.start_index,
-        start_time=args.start_time,
-        duration_hours=args.duration,
-        transit_speed=args.transit_speed,
-        current_position=_parse_current_position(args),
     )
     if not result.success:
         print(f"ERROR: {result.message}", file=sys.stderr)
         sys.exit(1)
-        return
-    output_path = _resolve_output_path(args, ".txt")
-    if output_path:
-        try:
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            with Path(output_path).open("w") as f:
-                f.write(result.output)
-            print(f"Forecast written to: {output_path}")
-        except Exception as e:  # noqa: BLE001 - CLI: report write failure without traceback
-            print(
-                f"ERROR: Error writing to {output_path}: {e}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-    else:
+    if format_type == "text":
+        _write_text(result.output, output_path)
+    elif format_type == "tex":
+        what = "TeX forecast" if windowed else "TeX station table"
+        print(f"Generated {what}: {result.output}")
+    elif format_type == "waypoints" and not output_path:
         print(result.output)
-
-
-def _run_static_mode(
-    args: argparse.Namespace, schedule_file: Path, format_type: str
-) -> None:
-    """
-    Handle static format mode (no start params): tex, waypoints, or error.
-
-    Parameters
-    ----------
-    args : argparse.Namespace
-        Parsed CLI args.
-    schedule_file : Path
-        NetCDF schedule file.
-    format_type : str
-        One of ``"tex"``, ``"waypoints"``, ``"kml"``, ``"png"``, or ``"text"``.
-    """
-    if format_type == "tex":
-        output_path = _resolve_output_path(args, ".tex")
-        result = stationplan_tex(
-            schedule_file,
-            output_path,
-            args.logo,
-            args.number,
-            args.title,
-        )
-        if result.success:
-            print(f"Generated TeX station table: {result.output}")
-        else:
-            print(f"ERROR: {result.message}", file=sys.stderr)
-            sys.exit(1)
-
-    elif format_type == "waypoints":
-        current_position = _parse_current_position(args)
-        output_path = _resolve_output_path(args, ".txt")
-        result = stationplan_waypoints(
-            schedule_file=schedule_file,
-            start_index=None,
-            start_time=None,
-            duration_hours=None,
-            current_position=current_position,
-            output_path=output_path,
-        )
-        if result.success:
-            if output_path:
-                print(f"Generated bridge waypoints: {result.output}")
-            else:
-                print(result.output)
-        else:
-            print(f"ERROR: {result.message}", file=sys.stderr)
-            sys.exit(1)
-
-    elif format_type in ("kml", "png"):
-        print(
-            f"ERROR: {format_type.upper()} format requires --start-index and --start-time",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
     else:
-        print(
-            "ERROR: Must specify --start-index and --start-time, or --format tex/waypoints",
-            file=sys.stderr,
-        )
-        print(
-            "   Use 'cruiseplan forecast --help' for usage information",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        print(f"{done}: {result.output}")
+
+
+def _write_text(text: str, output_path: Path | None) -> None:
+    """Write the text forecast to *output_path*, or print it."""
+    if not output_path:
+        print(text)
+        return
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(text)
+    print(f"Forecast written to: {output_path}")
 
 
 def parse_position(text: str) -> tuple[float, float]:
@@ -505,9 +305,9 @@ Static format mode (no start params):
         """,
     )
     p.add_argument(
-        "schedule_file",
+        "schedule_path",
         type=Path,
-        metavar="SCHEDULE_FILE",
+        metavar="SCHEDULE_PATH",
         help="NetCDF schedule file (e.g., 'MSM142_leg_2_schedule.nc')",
     )
     p.add_argument(

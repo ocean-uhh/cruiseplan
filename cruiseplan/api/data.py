@@ -10,15 +10,15 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cruiseplan.api.config import BathymetryDownloadConfig, PangaeaConfig
+from cruiseplan import _deprecated
 from cruiseplan.api.init_utils import (
     _handle_error_with_logging,
     _validate_lat_lon_bounds,
 )
 from cruiseplan.api.types import BathymetryResult, PangaeaResult
-from cruiseplan.config.exceptions import ValidationError
 from cruiseplan.data.bathymetry import download_bathymetry
 from cruiseplan.data.pangaea import PangaeaManager, read_doi_list, save_campaign_data
+from cruiseplan.exceptions import ConfigError, CruisePlanError
 from cruiseplan.utils.logging import honors_verbose
 
 if TYPE_CHECKING:
@@ -27,56 +27,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def bathymetry_with_config(
-    config: BathymetryDownloadConfig = None,
-) -> BathymetryResult:
-    """
-    Download bathymetry data using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy bathymetry()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config : BathymetryDownloadConfig, optional
-        Configuration object containing all bathymetry download options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    BathymetryResult
-        Result object containing data file path, source information, and summary
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = bathymetry_with_config()
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import BathymetryDownloadConfig
-    >>> config = BathymetryDownloadConfig(
-    ...     source="gebco2025",
-    ...     output_dir="my_data/bathymetry",
-    ...     citation=True
-    ... )
-    >>> result = bathymetry_with_config(config)
-    """
-    if config is None:
-        config = BathymetryDownloadConfig()
-
-    # Call the legacy function with expanded parameters
-    return bathymetry(
-        bathy_source=config.source,
-        output_dir=config.output_dir,
-        citation=config.citation,
-    )
-
-
+@_deprecated.verb
 def bathymetry(
     bathy_source: str = "gebco2025",
+    *,
     output_dir: str | None = None,
     citation: bool = False,
 ) -> BathymetryResult:
@@ -166,7 +120,7 @@ def _prepare_pangaea_config(
     # Validate lat/lon bounds if provided
     bbox = _validate_lat_lon_bounds(lat_bounds, lon_bounds)
     if (lat_bounds or lon_bounds) and bbox is None:
-        raise ValidationError("Invalid latitude/longitude bounds provided")
+        raise ConfigError("Invalid latitude/longitude bounds provided")
 
     # Setup output paths
     output_dir_path = Path(output_dir).resolve()
@@ -265,7 +219,7 @@ def _process_search_query(
 
         if not clean_dois:
             logger.warning("No DOIs found. Try broadening your search criteria.")
-            raise RuntimeError("No DOIs found for the given search criteria")
+            raise CruisePlanError("No DOIs found for the given search criteria")
 
         logger.info(f"Found {len(clean_dois)} datasets")
 
@@ -293,7 +247,7 @@ def _process_search_query(
         logger.exception(
             "pangaeapy not available. Please install with: pip install pangaeapy"
         )
-        raise RuntimeError(
+        raise CruisePlanError(
             "pangaeapy package not available - please install with: pip install pangaeapy"
         ) from e
 
@@ -392,7 +346,7 @@ def _fetch_and_save_datasets(
 
     if not detailed_datasets:
         logger.warning("No datasets retrieved. Check DOI list and network connection.")
-        raise RuntimeError("No datasets could be retrieved from PANGAEA")
+        raise CruisePlanError("No datasets could be retrieved from PANGAEA")
 
     # Save results using data function
     save_campaign_data(detailed_datasets, stations_file)
@@ -450,9 +404,11 @@ def _build_pangaea_result(
     )
 
 
+@_deprecated.verb
 @honors_verbose
 def pangaea(
     query_terms: str,
+    *,
     output_dir: str = "data",
     output: str | None = None,
     lat_bounds: list[float] | None = None,
@@ -538,61 +494,3 @@ def pangaea(
     except Exception as e:
         _handle_error_with_logging(e, "PANGAEA search failed", verbose)
         raise  # Re-raise the exception so caller knows it failed
-
-
-def pangaea_with_config(
-    query_terms: str,
-    config: PangaeaConfig = None,
-) -> PangaeaResult:
-    """
-    Search PANGAEA oceanographic database using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy pangaea()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    query_terms : str
-        Search terms for PANGAEA database query
-    config : PangaeaConfig, optional
-        Configuration object containing all PANGAEA search options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    PangaeaResult
-        Result object containing search results and metadata
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = pangaea_with_config("temperature CTD")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import PangaeaConfig, OutputConfig
-    >>> config = PangaeaConfig(
-    ...     lat_bounds=[-60, -40],
-    ...     lon_bounds=[-180, 180],
-    ...     limit=20,
-    ...     output=OutputConfig(directory="results")
-    ... )
-    >>> result = pangaea_with_config("temperature CTD", config)
-    """
-    if config is None:
-        config = PangaeaConfig()
-
-    # Call the legacy function with expanded parameters
-    return pangaea(
-        query_terms=query_terms,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        lat_bounds=config.lat_bounds,
-        lon_bounds=config.lon_bounds,
-        limit=config.limit,
-        rate_limit=config.rate_limit,
-        merge_campaigns=config.merge_campaigns,
-        verbose=config.output.verbose,
-    )

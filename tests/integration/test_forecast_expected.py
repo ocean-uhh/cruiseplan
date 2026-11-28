@@ -52,7 +52,7 @@ def netcdf_for(tmp_path: Path, cfg: dict, stem: str) -> Path:
         logging.disable(logging.WARNING)
         try:
             files = cruiseplan.schedule(
-                config_file=path, output_dir=str(tmp_path / stem), format="netcdf"
+                config_path=path, output_dir=str(tmp_path / stem), format="netcdf"
             ).files_created
         finally:
             logging.disable(logging.NOTSET)
@@ -203,18 +203,28 @@ def test_anchor_rule_is_stated_in_text_and_tex(tmp_path):
     k_tr = index_of(hand, "Transit to NISS")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        text = cruiseplan.stationplan_forecast(
-            nc_path, k_tr, "2026-03-09T08:00:00", 6
-        ).output
-        tex = cruiseplan.stationplan_forecast_tex(
+        text = cruiseplan.forecast(
             nc_path,
-            k_tr + 1,
-            "2026-03-09T08:00:00",
-            6,
+            format="text",
+            start_index=k_tr,
+            start_time="2026-03-09T08:00:00",
+            duration_hours=6,
+        ).output
+        tex = cruiseplan.forecast(
+            nc_path,
+            format="tex",
+            start_index=k_tr + 1,
+            start_time="2026-03-09T08:00:00",
+            duration_hours=6,
             output_path=tmp_path / "plan.tex",
         )
-        here = cruiseplan.stationplan_forecast(
-            nc_path, k_tr, "2026-03-09T08:00:00", 6, current_position=(-74.98, 163.48)
+        here = cruiseplan.forecast(
+            nc_path,
+            format="text",
+            start_index=k_tr,
+            start_time="2026-03-09T08:00:00",
+            duration_hours=6,
+            current_position=(-74.98, 163.48),
         ).output
     assert (
         f"% Anchor = Row {k_tr} (Transit to NISS) starts at 2026-03-09 08:00 UTC"
@@ -296,8 +306,9 @@ def test_current_position_shortens_window(tmp_path):
     assert k_dep in without
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        wp = cruiseplan.stationplan_waypoints(
-            schedule_file=nc_path,
+        wp = cruiseplan.forecast(
+            nc_path,
+            format="waypoints",
             start_index=k_op,
             start_time=t0.isoformat(),
             duration_hours=hours,
@@ -320,15 +331,21 @@ def test_current_position_in_text_and_tex(tmp_path):
     assert minutes == pytest.approx(57.9, abs=0.05)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        text = cruiseplan.stationplan_forecast(
-            nc_path, k_op, "2026-03-09T08:00:00", 6, current_position=here
+        text = cruiseplan.forecast(
+            nc_path,
+            format="text",
+            start_index=k_op,
+            start_time="2026-03-09T08:00:00",
+            duration_hours=6,
+            current_position=here,
         )
         out = tmp_path / "plan.tex"
-        tex = cruiseplan.stationplan_forecast_tex(
+        tex = cruiseplan.forecast(
             nc_path,
-            k_op,
-            "2026-03-09T08:00:00",
-            6,
+            format="tex",
+            start_index=k_op,
+            start_time="2026-03-09T08:00:00",
+            duration_hours=6,
             output_path=out,
             current_position=here,
         )
@@ -364,19 +381,21 @@ def test_current_position_in_kml_and_png(tmp_path, monkeypatch):
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        png = cruiseplan.stationplan_forecast_png(
+        png = cruiseplan.forecast(
             nc_path,
-            k_op,
-            t0.isoformat(),
-            6,
+            format="png",
+            start_index=k_op,
+            start_time=t0.isoformat(),
+            duration_hours=6,
             output_path=tmp_path / "plan.png",
             current_position=here,
         )
-        kml = cruiseplan.stationplan_forecast_kml(
+        kml = cruiseplan.forecast(
             nc_path,
-            k_op,
-            t0.isoformat(),
-            6,
+            format="kml",
+            start_index=k_op,
+            start_time=t0.isoformat(),
+            duration_hours=6,
             output_path=tmp_path / "plan.kml",
             current_position=here,
         )
@@ -556,8 +575,13 @@ def test_tex_rounding_past_midnight(tmp_path):
     out = tmp_path / "plan.tex"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        result = cruiseplan.stationplan_forecast_tex(
-            nc_path, index_of(hand, "NISS"), "2026-03-09T23:56:00", 6, output_path=out
+        result = cruiseplan.forecast(
+            nc_path,
+            format="tex",
+            start_index=index_of(hand, "NISS"),
+            start_time="2026-03-09T23:56:00",
+            duration_hours=6,
+            output_path=out,
         )
     assert result.success
     lines = out.read_text().splitlines()
@@ -862,7 +886,7 @@ def test_leg_speeds_in_the_schedule(tmp_path):
         warnings.simplefilter("ignore")
         path = tmp_path / "speeds.yaml"
         path.write_text(yaml.safe_dump(cfg, sort_keys=False))
-        tl = cruiseplan.schedule(config_file=path, format=None).timeline
+        tl = cruiseplan.schedule(config_path=path, format=None).timeline
     speeds = {
         leg: {
             r.vessel_speed_kt for r in tl if r.kind == "transit" and r.leg_name == leg

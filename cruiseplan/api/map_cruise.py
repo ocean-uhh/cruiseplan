@@ -8,7 +8,7 @@ in various formats (PNG, KML).
 import logging
 from pathlib import Path
 
-from cruiseplan.api.config import MapConfig
+from cruiseplan import _deprecated
 from cruiseplan.api.init_utils import _handle_error_with_logging, _parse_map_formats
 from cruiseplan.api.types import MapResult
 from cruiseplan.output.kml_generator import generate_kml_catalog
@@ -20,67 +20,11 @@ from cruiseplan.utils.logging import honors_verbose
 logger = logging.getLogger(__name__)
 
 
-def map_with_config(
-    config_file: str | Path,
-    config: MapConfig = None,
-) -> MapResult:
-    """
-    Generate cruise track map using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy map()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config_file : str or Path
-        Input YAML configuration file
-    config : MapConfig, optional
-        Configuration object containing all map generation options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    MapResult
-        Result object containing list of generated map files
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = map_with_config("cruise.yaml")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import MapConfig, BathymetryConfig
-    >>> config = MapConfig(
-    ...     bathymetry=BathymetryConfig(source="gebco2025", stride=5),
-    ...     visualization=VisualizationConfig(show_plot=True)
-    ... )
-    >>> result = map_with_config("cruise.yaml", config)
-    """
-    if config is None:
-        config = MapConfig()
-
-    # Call the legacy function with expanded parameters
-    return map(
-        config_file=config_file,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        format=config.output.format,
-        bathy_source=config.bathymetry.source,
-        bathy_dir=config.bathymetry.directory,
-        bathy_stride=config.bathymetry.stride,
-        figsize=config.visualization.figsize,
-        show_plot=config.visualization.show_plot,
-        no_ports=not config.visualization.include_ports,
-        verbose=config.output.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def map(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     output_dir: str = "data",
     output: str | None = None,
     format: str = "all",
@@ -105,7 +49,7 @@ def map(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML configuration file
     output_dir : str
         Output directory for map files (default: "data")
@@ -158,20 +102,20 @@ def map(
     --------
     >>> import cruiseplan
     >>> # Generate PNG map
-    >>> cruiseplan.map(config_file="cruise.yaml")
+    >>> cruiseplan.map(config_path="cruise.yaml")
     >>> # Generate KML map with custom size
-    >>> cruiseplan.map(config_file="cruise.yaml", format="kml", figsize=[16, 10])
+    >>> cruiseplan.map(config_path="cruise.yaml", format="kml", figsize=[16, 10])
     """
     if figsize is None:
         figsize = [10, 8.1]
 
     try:
         # Load cruise configuration - direct core call
-        cruise = CruiseInstance(Path(config_file))
+        cruise = CruiseInstance(Path(config_path))
 
         # Setup output paths using helper function
 
-        output_path, base_name = setup_output_paths(config_file, output_dir, output)
+        output_path, base_name = setup_output_paths(config_path, output_dir, output)
 
         # Parse formats to generate
         formats = _parse_map_formats(format)
@@ -210,7 +154,7 @@ def map(
 
         # Create structured result
         summary = {
-            "config_file": str(config_file),
+            "config_file": str(config_path),
             "format": format,
             "files_generated": len(generated_files),
             "output_dir": str(output_path),
@@ -223,7 +167,7 @@ def map(
 
         # Return failed result
         summary = {
-            "config_file": str(config_file),
+            "config_file": str(config_path),
             "format": format,
             "files_generated": 0,
             "error": str(e),

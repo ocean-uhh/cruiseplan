@@ -161,7 +161,7 @@ def generate_output_filename(
 
 
 def setup_output_paths(
-    config_file: str | Path,
+    config_path: str | Path,
     output_dir: str = "data",
     output: str | None = None,
 ) -> tuple[Path, str]:
@@ -173,7 +173,7 @@ def setup_output_paths(
 
     Parameters
     ----------
-    config_file : Union[str, Path]
+    config_path : Union[str, Path]
         Input YAML configuration file
     output_dir : str, optional
         Output directory (default: "data")
@@ -208,7 +208,7 @@ def setup_output_paths(
         from ruamel.yaml.error import YAMLError
 
         try:
-            with Path(config_file).open() as f:
+            with Path(config_path).open() as f:
                 config_data = YAML(typ="safe").load(f) or {}
                 cruise_name = config_data.get("cruise_name")
                 if cruise_name:
@@ -217,10 +217,10 @@ def setup_output_paths(
                 else:
                     # Fallback to config file stem
                     base_name = (
-                        Path(config_file).stem.replace(" ", "_").replace("/", "-")
+                        Path(config_path).stem.replace(" ", "_").replace("/", "-")
                     )
         except (FileNotFoundError, YAMLError, KeyError):
             # Fallback to config file stem if YAML reading fails
-            base_name = Path(config_file).stem.replace(" ", "_").replace("/", "-")
+            base_name = Path(config_path).stem.replace(" ", "_").replace("/", "-")
 
     return output_dir_path, base_name

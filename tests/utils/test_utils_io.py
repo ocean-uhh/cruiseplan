@@ -6,12 +6,12 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Create a temporary config file
-        config_file = tmp_path / "temp_config.yaml"
-        config_file.write_text("cruise_name: Test Cruise\n")
+        config_path = tmp_path / "temp_config.yaml"
+        config_path.write_text("cruise_name: Test Cruise\n")
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir), output="custom_name"
+            config_path, output_dir=str(demo_dir), output="custom_name"
         )
 
         assert output_dir == demo_dir.resolve()
@@ -23,12 +23,12 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Create a temporary config file with cruise name
-        config_file = tmp_path / "temp_config.yaml"
-        config_file.write_text("cruise_name: 'Test Cruise With Spaces'\n")
+        config_path = tmp_path / "temp_config.yaml"
+        config_path.write_text("cruise_name: 'Test Cruise With Spaces'\n")
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir)
+            config_path, output_dir=str(demo_dir)
         )
 
         assert output_dir == demo_dir.resolve()
@@ -40,12 +40,12 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Create a temporary config file without cruise name
-        config_file = tmp_path / "test_config_file.yaml"
-        config_file.write_text("other_field: value\n")
+        config_path = tmp_path / "test_config_file.yaml"
+        config_path.write_text("other_field: value\n")
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir)
+            config_path, output_dir=str(demo_dir)
         )
 
         assert output_dir == demo_dir.resolve()
@@ -57,12 +57,12 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Create a temporary config file with invalid YAML
-        config_file = tmp_path / "invalid_config.yaml"
-        config_file.write_text("invalid: yaml: content:\n")
+        config_path = tmp_path / "invalid_config.yaml"
+        config_path.write_text("invalid: yaml: content:\n")
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir)
+            config_path, output_dir=str(demo_dir)
         )
 
         assert output_dir == demo_dir.resolve()
@@ -74,11 +74,11 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Use a nonexistent file
-        config_file = tmp_path / "nonexistent.yaml"
+        config_path = tmp_path / "nonexistent.yaml"
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir)
+            config_path, output_dir=str(demo_dir)
         )
 
         assert output_dir == demo_dir.resolve()
@@ -90,12 +90,12 @@ class TestSetupOutputPaths:
         from cruiseplan.utils.io import setup_output_paths
 
         # Create a temporary config file with special characters
-        config_file = tmp_path / "temp_config.yaml"
-        config_file.write_text("cruise_name: 'Test/Cruise With/Slashes'\n")
+        config_path = tmp_path / "temp_config.yaml"
+        config_path.write_text("cruise_name: 'Test/Cruise With/Slashes'\n")
         demo_dir = tmp_path / "demo"
 
         output_dir, base_name = setup_output_paths(
-            config_file, output_dir=str(demo_dir)
+            config_path, output_dir=str(demo_dir)
         )
 
         assert output_dir == demo_dir.resolve()

@@ -5,17 +5,17 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from cruiseplan.exceptions import UnresolvedReferenceError
 from cruiseplan.runtime.cruise import CruiseInstance
-from cruiseplan.runtime.organizational import ReferenceError
 
 
 class TestReferenceError:
-    """Test the ReferenceError exception class."""
+    """Test the UnresolvedReferenceError exception class."""
 
     def test_reference_error_creation(self):
-        """Test that ReferenceError can be created and raised."""
-        with pytest.raises(ReferenceError):
-            raise ReferenceError("Test reference not found")
+        """Test that UnresolvedReferenceError can be created and raised."""
+        with pytest.raises(UnresolvedReferenceError):
+            raise UnresolvedReferenceError("Test reference not found")
 
 
 class TestCruise:
@@ -245,7 +245,7 @@ class TestCruise:
 
         with (
             patch("cruiseplan.runtime.cruise.resolve_port_reference"),
-            pytest.raises(ReferenceError),
+            pytest.raises(UnresolvedReferenceError),
         ):
             CruiseInstance("invalid_config.yaml")
 
@@ -277,7 +277,7 @@ class TestCruise:
 
             # Test with invalid reference
             mixed_items = ["STN_001", "INVALID_REF"]
-            with pytest.raises(ReferenceError):
+            with pytest.raises(UnresolvedReferenceError):
                 cruise._resolve_mixed_list(mixed_items)
 
     @patch("cruiseplan.runtime.cruise.load_yaml")
@@ -338,7 +338,7 @@ class TestCruise:
                 "Port reference 'DEFINITELY_NOT_A_PORT' not found"
             )
 
-            with pytest.raises((ValueError, ReferenceError)):
+            with pytest.raises((ValueError, UnresolvedReferenceError)):
                 CruiseInstance("config_with_missing_port.yaml")
 
     @patch("cruiseplan.runtime.cruise.load_yaml")
@@ -417,7 +417,7 @@ class TestCruise:
             # Test with invalid station reference
             invalid_list = ["STN_001", "INVALID_STATION"]
 
-            with pytest.raises(ReferenceError):
+            with pytest.raises(UnresolvedReferenceError):
                 cruise._resolve_list(invalid_list, cruise.point_registry, "Station")
 
     @patch("cruiseplan.runtime.cruise.load_yaml")

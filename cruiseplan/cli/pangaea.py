@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 
 
 def validate_lat_lon_bounds(
@@ -53,50 +52,49 @@ def run(args: argparse.Namespace) -> None:
 
     Delegates all business logic to the cruiseplan.pangaea() API function.
     """
-    with handle_cli_errors("PANGAEA processing", args.verbose):
-        if args.lat and args.lon:
-            try:
-                validate_lat_lon_bounds(args.lat, args.lon)
-            except ValueError as e:
-                print(f"ERROR: Invalid coordinate bounds: {e}", file=sys.stderr)
-                sys.exit(1)
-
-        result = cruiseplan.pangaea(
-            query_terms=args.query_or_file,
-            output_dir=str(args.output_dir),
-            output=args.output,
-            lat_bounds=args.lat,
-            lon_bounds=args.lon,
-            limit=args.limit,
-            rate_limit=args.rate_limit,
-            merge_campaigns=args.merge_campaigns,
-            verbose=args.verbose,
-        )
-
-        print("")
-        print("=" * 50)
-        print("PANGAEA Processing Results")
-        print("=" * 50)
-
-        if result.stations_data:
-            print(result)
-            print("Generated files:")
-            for file_path in result.files_created:
-                print(f"  • {file_path}")
-
-            print("Next steps:")
-            stations_file = next(
-                (f for f in result.files_created if str(f).endswith(".pkl")),
-                None,
-            )
-            if stations_file:
-                print(f"   1. Review stations: {stations_file}")
-                print(f"   2. Plan cruise: cruiseplan stations -p {stations_file}")
-        else:
-            print("PANGAEA processing failed")
+    if args.lat and args.lon:
+        try:
+            validate_lat_lon_bounds(args.lat, args.lon)
+        except ValueError as e:
+            print(f"ERROR: Invalid coordinate bounds: {e}", file=sys.stderr)
             sys.exit(1)
 
-        sys.exit(0)
+    result = cruiseplan.pangaea(
+        query_terms=args.query_or_file,
+        output_dir=str(args.output_dir),
+        output=args.output,
+        lat_bounds=args.lat,
+        lon_bounds=args.lon,
+        limit=args.limit,
+        rate_limit=args.rate_limit,
+        merge_campaigns=args.merge_campaigns,
+        verbose=args.verbose,
+    )
+
+    print("")
+    print("=" * 50)
+    print("PANGAEA Processing Results")
+    print("=" * 50)
+
+    if result.stations_data:
+        print(result)
+        print("Generated files:")
+        for file_path in result.files_created:
+            print(f"  • {file_path}")
+
+        print("Next steps:")
+        stations_file = next(
+            (f for f in result.files_created if str(f).endswith(".pkl")),
+            None,
+        )
+        if stations_file:
+            print(f"   1. Review stations: {stations_file}")
+            print(f"   2. Plan cruise: cruiseplan stations -p {stations_file}")
+    else:
+        print("PANGAEA processing failed")
+        sys.exit(1)
+
+    sys.exit(0)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:

@@ -29,7 +29,7 @@ PARAMETERS = [
 def test_enriched_config_keeps_parameters(config, tmp_path):
     """Every parameter stated in the source YAML has the same value after enrich."""
     result = cruiseplan.enrich(
-        config_file=config,
+        config_path=config,
         output_dir=str(tmp_path),
         bathy_dir=str(tmp_path / "no_bathymetry"),
     )
@@ -42,7 +42,7 @@ def test_enriched_config_keeps_parameters(config, tmp_path):
 def test_pycnmix_start_date_survives_enrich(tmp_path):
     """pycnmix starts 2026-02-24 12:00; the enriched file must not fall back to 1970."""
     result = cruiseplan.enrich(
-        config_file=CONFIGS[0],
+        config_path=CONFIGS[0],
         output_dir=str(tmp_path),
         bathy_dir=str(tmp_path / "no_bathymetry"),
     )

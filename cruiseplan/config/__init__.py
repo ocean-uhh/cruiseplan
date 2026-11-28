@@ -8,7 +8,6 @@ Examples
 --------
     from cruiseplan.config.activities import PointDefinition, AreaDefinition, LineDefinition
     from cruiseplan.config.cruise_config import CruiseConfig, LegDefinition, ClusterDefinition
-    from cruiseplan.config.exceptions import ValidationError, BathymetryError, FileError
     from cruiseplan.config.fields import POINTS_FIELD, LEGS_FIELD, ACTION_FIELD
     from cruiseplan.config.values import OperationTypeEnum, ActionEnum, StrategyEnum
     from cruiseplan.config.ports import resolve_port_reference, get_available_ports

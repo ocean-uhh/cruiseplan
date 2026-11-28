@@ -1,19 +1,17 @@
-"""
-Custom exception types for CruisePlan.
+"""Former home of the error classes; they live in :mod:`cruiseplan.exceptions`."""
 
-Provides clean error handling for configuration validation, file operations,
-and bathymetry processing.
-"""
+from cruiseplan import _deprecated
+from cruiseplan import exceptions as _exceptions
 
 
-# Custom exception types for clean CLI error handling
-class ValidationError(Exception):
-    """Raised when configuration validation fails."""
-
-
-class FileError(Exception):
-    """Raised when file operations fail (reading, writing, permissions)."""
-
-
-class BathymetryError(Exception):
-    """Raised when bathymetry operations fail."""
+def __getattr__(name: str) -> object:
+    """Resolve the moved error classes with a warning."""
+    return _deprecated.module_getattr(
+        __name__,
+        name,
+        {
+            "ValidationError": _exceptions.ConfigError,
+            "FileError": _exceptions.FileError,
+            "BathymetryError": _exceptions.BathymetryError,
+        },
+    )

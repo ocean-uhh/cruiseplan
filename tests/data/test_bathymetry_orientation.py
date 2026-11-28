@@ -98,11 +98,11 @@ def _enrich_station_at(tmp_path, source: str, lat: float, lon: float) -> dict:
     config = yaml.safe_load((FIXTURES / "tc4_mixed_ops.yaml").read_text())
     stn = next(p for p in config["points"] if p["name"] == "STN_001")
     stn["latitude"], stn["longitude"] = lat, lon
-    config_file = tmp_path / "tc4_halifax.yaml"
-    config_file.write_text(yaml.safe_dump(config, sort_keys=False))
+    config_path = tmp_path / "tc4_halifax.yaml"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
 
     result = cruiseplan.enrich(
-        config_file=config_file,
+        config_path=config_path,
         output_dir=str(tmp_path / "out"),
         add_depths=True,
         bathy_source=source,

@@ -12,6 +12,8 @@ from typing import Any
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 
+from cruiseplan.exceptions import CruisePlanError
+
 # Note: Colormap constants defined after function definitions to avoid forward references
 
 # ============================================================================
@@ -25,13 +27,13 @@ def check_matplotlib_available() -> None:
 
     Raises
     ------
-    ImportError
-        If matplotlib is not available with installation instructions
+    CruisePlanError
+        If matplotlib is not available, with installation instructions.
     """
     try:
         import matplotlib.pyplot  # noqa: F401
     except ImportError as e:
-        raise ImportError(
+        raise CruisePlanError(
             "Interactive plotting requires matplotlib. "
             "Install with: pip install matplotlib"
         ) from e

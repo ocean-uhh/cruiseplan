@@ -168,7 +168,7 @@ def test_buffers_are_not_science_or_transit():
         warnings.simplefilter("ignore")
         logging.disable(logging.WARNING)
         try:
-            timeline = cruiseplan.schedule(config_file=pycnmix, format=None).timeline
+            timeline = cruiseplan.schedule(config_path=pycnmix, format=None).timeline
         finally:
             logging.disable(logging.NOTSET)
     buffers = [r for r in timeline if r.kind == "buffer"]

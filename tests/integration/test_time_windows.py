@@ -35,7 +35,7 @@ def _timeline(tmp_path, edit=None, fixture=FIXTURE):
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return cruiseplan.schedule(config_file=path, format=None).timeline
+        return cruiseplan.schedule(config_path=path, format=None).timeline
 
 
 def _day_moorings(cfg):
@@ -226,9 +226,9 @@ def test_expanded_section_keeps_its_time_window(tmp_path):
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        cruiseplan.enrich(config_file=path, output_dir=tmp_path, add_depths=False)
+        cruiseplan.enrich(config_path=path, output_dir=tmp_path, add_depths=False)
         enriched = next(tmp_path.glob("*_enriched.yaml"))
-        timeline = cruiseplan.schedule(config_file=enriched, format=None).timeline
+        timeline = cruiseplan.schedule(config_path=enriched, format=None).timeline
     stations = [r for r in timeline if r.kind == "station"]
     assert len(stations) > 1
     assert all(not 6 <= r.start_time.hour < 18 for r in stations)

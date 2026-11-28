@@ -69,7 +69,7 @@ def _write(tmp_path: Path, config: Path, derive: bool = False) -> list[Path]:
         logging.disable(logging.WARNING)
         try:
             result = cruiseplan.schedule(
-                config_file=config,
+                config_path=config,
                 output_dir=str(tmp_path),
                 format="netcdf,netcdf_specialized" if derive else "netcdf",
                 derive_netcdf=derive,

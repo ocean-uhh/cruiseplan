@@ -117,7 +117,7 @@ def test_leg_start_never_before_the_previous_leg_ends():
     pycnmix = Path(__file__).parents[2] / "data" / "pycnmix-2026-v1.yaml"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        timeline = cruiseplan.schedule(config_file=pycnmix, format=None).timeline
+        timeline = cruiseplan.schedule(config_path=pycnmix, format=None).timeline
     records = [r for r in timeline if r.kind != "wait"]
     k = next(i for i, r in enumerate(records) if r.leg_name == "Leg2")
     early = records[k - 1].end_time - timedelta(hours=2)

@@ -196,6 +196,8 @@ filterwarnings = [
     # Package code and tests read records by attribute; only the deprecation
     # test reads them like a dictionary (it expects the warning).
     "error:ActivityRecord\\[:DeprecationWarning",
+    # Old verb keywords and options by position: only the deprecation test uses them.
+    "error:cruiseplan\\.[a-z_]+\\(:DeprecationWarning",
 ]
 
 [tool.coverage.run]

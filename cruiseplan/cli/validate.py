@@ -55,57 +55,25 @@ def _print_summary_and_exit(result: ValidationResult, warnings_only: bool) -> No
         sys.exit(1)
 
 
-def _handle_exceptions(args: argparse.Namespace) -> None:
-    """Handle common exceptions with appropriate error messages."""
-
-    def handle_error(message: str, exit_code: int = 1) -> None:
-        print(message, file=sys.stderr)
-        sys.exit(exit_code)
-
-    try:
-        raise
-    except cruiseplan.ValidationError as e:
-        handle_error(f"ERROR: Configuration validation error: {e}")
-    except cruiseplan.FileError as e:
-        handle_error(f"ERROR: File operation error: {e}")
-    except cruiseplan.BathymetryError as e:
-        handle_error(f"ERROR: Bathymetry error: {e}")
-    except FileNotFoundError as e:
-        handle_error(f"ERROR: File not found: {e}")
-    except KeyboardInterrupt:
-        handle_error("\nOperation cancelled by user.")
-    except Exception as e:  # noqa: BLE001 - CLI top level: report any error and exit 1
-        print(f"ERROR: Unexpected error: {e}", file=sys.stderr)
-        if getattr(args, "verbose", False):
-            import traceback
-
-            traceback.print_exc()
-        sys.exit(1)
-
-
 def run(args: argparse.Namespace) -> None:
     """
     Thin CLI wrapper for validate command.
 
     Delegates all business logic to the cruiseplan.validate() API function.
     """
-    try:
-        result = cruiseplan.validate(
-            config_file=args.config_file,
-            bathy_source=getattr(args, "bathy_source", "gebco2025"),
-            bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
-            check_depths=getattr(args, "check_depths", True),
-            tolerance=getattr(args, "tolerance", 10.0),
-            warnings_only=getattr(args, "warnings_only", False),
-            verbose=getattr(args, "verbose", False),
-        )
+    result = cruiseplan.validate(
+        config_path=args.config_path,
+        bathy_source=getattr(args, "bathy_source", "gebco2025"),
+        bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
+        check_depths=getattr(args, "check_depths", True),
+        tolerance=getattr(args, "tolerance", 10.0),
+        warnings_only=getattr(args, "warnings_only", False),
+        verbose=getattr(args, "verbose", False),
+    )
 
-        warnings_only = getattr(args, "warnings_only", False)
-        _display_validation_results(result, warnings_only)
-        _print_summary_and_exit(result, warnings_only)
-
-    except Exception:  # noqa: BLE001 - CLI top level: delegated to _handle_exceptions
-        _handle_exceptions(args)
+    warnings_only = getattr(args, "warnings_only", False)
+    _display_validation_results(result, warnings_only)
+    _print_summary_and_exit(result, warnings_only)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -114,9 +82,9 @@ def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentPar
         "validate", help="Validate configuration files (read-only)"
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="Input YAML configuration file",
     )
     p.add_argument(

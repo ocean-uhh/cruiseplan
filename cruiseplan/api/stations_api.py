@@ -10,12 +10,13 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from cruiseplan.api.config import StationsConfig
+from cruiseplan import _deprecated
 from cruiseplan.api.types import BaseResult
 from cruiseplan.config.cruise_config import CruiseConfig
 from cruiseplan.config.loader import prepare_config
 from cruiseplan.config.yaml_io import load_yaml
 from cruiseplan.data.pangaea import load_campaign_data
+from cruiseplan.exceptions import CruisePlanError
 from cruiseplan.interactive.station_picker import StationPicker
 from cruiseplan.utils.coordinates import _validate_coordinate_bounds
 from cruiseplan.utils.io import (
@@ -171,14 +172,14 @@ def load_pangaea_campaign_data(pangaea_file: Path) -> list[dict]:
 
 
 def load_config_stations_data(
-    config_file: Path,
+    config_path: Path,
 ) -> tuple[list[dict], tuple[float, float], tuple[float, float]]:
     """
     Load existing stations from cruise configuration file.
 
     Parameters
     ----------
-    config_file : Path
+    config_path : Path
         Path to YAML cruise configuration file.
 
     Returns
@@ -196,7 +197,7 @@ def load_config_stations_data(
     """
     try:
         # Load and validate the YAML configuration
-        raw_data = prepare_config(load_yaml(config_file), Path(config_file).name)
+        raw_data = prepare_config(load_yaml(config_path), Path(config_path).name)
         config = CruiseConfig(**raw_data)
 
         # Extract stations from points catalog
@@ -240,7 +241,7 @@ def load_config_stations_data(
                         all_lons.append(point.longitude)
 
         if not stations_data:
-            raise ValueError(f"No stations found in configuration file {config_file}")
+            raise ValueError(f"No stations found in configuration file {config_path}")
 
         # Calculate bounds with padding
         lat_padding = (
@@ -251,7 +252,7 @@ def load_config_stations_data(
         lat_bounds = (min(all_lats) - lat_padding, max(all_lats) + lat_padding)
         lon_bounds = (min(all_lons) - lon_padding, max(all_lons) + lon_padding)
 
-        logger.info(f"Loaded {len(stations_data)} stations from {config_file}")
+        logger.info(f"Loaded {len(stations_data)} stations from {config_path}")
         logger.info(
             f"Station bounds: Lat {lat_bounds[0]:.2f}° to {lat_bounds[1]:.2f}°, Lon {lon_bounds[0]:.2f}° to {lon_bounds[1]:.2f}°"
         )
@@ -265,7 +266,7 @@ def load_config_stations_data(
 def _determine_output_path(
     output_dir: str,
     output: str | None,
-    config_file: str | None,
+    config_path: str | None,
     pangaea_file: str | None,
 ) -> tuple[Path, str]:
     """Determine output directory and filename for station picker."""
@@ -273,10 +274,10 @@ def _determine_output_path(
 
     if output:
         output_filename = output
-    elif config_file:
+    elif config_path:
         # Generate filename based on config file using centralized utility
         output_filename = generate_output_filename(
-            config_file, "_stations_edited", ".yaml"
+            config_path, "_stations_edited", ".yaml"
         )
     elif pangaea_file:
         # Generate filename based on PANGAEA file using centralized utility
@@ -325,70 +326,15 @@ def _display_usage_instructions() -> None:
     logger.info("Launching interactive station picker...")
 
 
-def stations_with_config(
-    config: StationsConfig = None,
-) -> StationPickerResult:
-    """
-    Launch interactive station picker using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy stations()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config : StationsConfig, optional
-        Configuration object containing all station picker options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    StationPickerResult
-        Result object containing output file and metadata
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = stations_with_config()
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import StationsConfig, OutputConfig
-    >>> config = StationsConfig(
-    ...     lat_bounds=(-65, -45),
-    ...     lon_bounds=(160, 180),
-    ...     pangaea_file="pangaea_data.pkl",
-    ...     output=OutputConfig(directory="cruise_stations")
-    ... )
-    >>> result = stations_with_config(config)
-    """
-    if config is None:
-        config = StationsConfig()
-
-    # Call the legacy function with expanded parameters
-    return stations(
-        lat_bounds=config.lat_bounds,
-        lon_bounds=config.lon_bounds,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        pangaea_file=config.pangaea_file,
-        bathy_source=config.bathy_source,
-        bathy_dir=config.bathy_dir,
-        bathy_stride=getattr(config, "bathy_stride", 10),
-        max_depth=getattr(config, "max_depth", None),
-        overwrite=config.overwrite,
-        verbose=config.output.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def stations(
     lat_bounds: tuple[float, float] | None = None,
     lon_bounds: tuple[float, float] | None = None,
+    *,
     output_dir: str = "data",
     output: str | None = None,
-    config_file: str | None = None,
+    config_path: str | None = None,
     pangaea_file: str | None = None,
     bathy_source: str = "gebco2025",
     bathy_dir: str = "data/bathymetry",
@@ -414,7 +360,7 @@ def stations(
         Output directory for generated YAML file
     output : str, optional
         Output filename (default: "stations.yaml" or based on input files)
-    config_file : str, optional
+    config_path : str, optional
         Path to existing YAML cruise configuration file to load and edit
     pangaea_file : str, optional
         Path to PANGAEA campaigns pickle file
@@ -456,8 +402,8 @@ def stations(
     config_lat_bounds = None
     config_lon_bounds = None
 
-    if config_file:
-        config_path = validate_input_file(config_file)
+    if config_path:
+        config_path = validate_input_file(config_path)
         logger.info(f"Loading existing stations from: {config_path}")
         config_stations_data, config_lat_bounds, config_lon_bounds = (
             load_config_stations_data(config_path)
@@ -483,7 +429,7 @@ def stations(
 
     # Set up output paths
     output_dir_path, output_filename = _determine_output_path(
-        output_dir, output, config_file, pangaea_file
+        output_dir, output, config_path, pangaea_file
     )
     output_path = output_dir_path / output_filename
 
@@ -534,11 +480,10 @@ def stations(
         )
 
     except ImportError as e:
-        raise ImportError(f"matplotlib dependency error: {e}") from e
+        raise CruisePlanError(
+            "matplotlib is required for interactive station placement; "
+            f"install it with 'pip install matplotlib' ({e})"
+        ) from e
     except FileNotFoundError as e:
         # Provide clearer context for missing bathymetry or related data files
         raise FileNotFoundError(f"Bathymetry data error: {e}") from e
-    except Exception:
-        # Log unexpected errors without changing their type
-        logger.exception("Station picker error")
-        raise

@@ -15,11 +15,9 @@ from typing import Any, TextIO
 
 from pydantic import ValidationError
 
-from cruiseplan.api.config import EnrichConfig, ProcessConfig, ValidateConfig
+from cruiseplan import _deprecated
 from cruiseplan.api.map_cruise import map
 from cruiseplan.api.types import EnrichResult, ProcessResult, ValidationResult
-from cruiseplan.config.exceptions import BathymetryError, FileError
-from cruiseplan.config.exceptions import ValidationError as CruisePlanValidationError
 from cruiseplan.config.fields import (
     ACTION_FIELD,
     ARRIVAL_PORT_FIELD,
@@ -37,6 +35,7 @@ from cruiseplan.config.values import (
 )
 from cruiseplan.config.yaml_io import load_yaml, load_yaml_safe, save_yaml
 from cruiseplan.data.bathymetry import get_bathymetry_manager
+from cruiseplan.exceptions import BathymetryError, ConfigError, FileError
 from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.runtime.validation import (
     check_complete_duplicates,
@@ -302,67 +301,11 @@ def _enrich_configuration(
     return final_summary
 
 
-def enrich_with_config(
-    config_file: str | Path,
-    config: EnrichConfig = None,
-) -> EnrichResult:
-    """
-    Enrich cruise configuration using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy enrich()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config_file : str or Path
-        Input YAML configuration file
-    config : EnrichConfig, optional
-        Configuration object containing all enrichment options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    EnrichResult
-        Result object containing enriched config and summary
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = enrich_with_config("cruise.yaml")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import EnrichConfig, BathymetryConfig
-    >>> config = EnrichConfig(
-    ...     add_depths=True,
-    ...     coord_format="dd",
-    ...     bathymetry=BathymetryConfig(source="gebco2025")
-    ... )
-    >>> result = enrich_with_config("cruise.yaml", config)
-    """
-    if config is None:
-        config = EnrichConfig()
-
-    # Call the legacy function with expanded parameters
-    return enrich(
-        config_file=config_file,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        add_depths=config.add_depths,
-        add_coords=config.add_coords,
-        bathy_source=config.bathymetry.source,
-        bathy_dir=config.bathymetry.directory,
-        coord_format=config.coord_format,
-        expand_sections=config.expand_sections,
-        verbose=config.output.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def enrich(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     output_dir: str = "data",
     output: str | None = None,
     add_depths: bool = True,
@@ -381,7 +324,7 @@ def enrich(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML configuration file
     output_dir : str
         Output directory for enriched file (default: "data")
@@ -409,7 +352,7 @@ def enrich(
 
     Raises
     ------
-    ValidationError
+    ConfigError
         If configuration validation fails
     FileError
         If file operations fail (reading, writing, permissions)
@@ -419,7 +362,7 @@ def enrich(
     Examples
     --------
     >>> import cruiseplan
-    >>> result = cruiseplan.enrich(config_file="cruise.yaml", add_depths=True)
+    >>> result = cruiseplan.enrich(config_path="cruise.yaml", add_depths=True)
     >>> print(f"Enriched file: {result.output_file}")
     >>> print(f"Summary: {result.summary}")
     """
@@ -430,7 +373,7 @@ def enrich(
         # Validate input file path using centralized utility
 
         try:
-            config_path = validate_input_file(config_file)
+            config_path = validate_input_file(config_path)
         except ValueError as e:
             raise FileError(str(e)) from e
 
@@ -439,12 +382,12 @@ def enrich(
             config_data = load_yaml(config_path)
             cruise_name = config_data.get("cruise_name")
         except Exception as e:
-            raise CruisePlanValidationError(f"Invalid YAML configuration: {e}") from e
+            raise ConfigError(f"Invalid YAML configuration: {e}") from e
 
         # Setup and validate output paths
         try:
             output_dir_path, base_name = setup_output_paths(
-                config_file, output_dir, output
+                config_path, output_dir, output
             )
 
             # Create output directory if needed
@@ -497,9 +440,7 @@ def enrich(
                 or "invalid" in error_msg
                 or "missing" in error_msg
             ):
-                raise CruisePlanValidationError(
-                    f"Configuration validation failed: {e}"
-                ) from e
+                raise ConfigError(f"Configuration validation failed: {e}") from e
             if (
                 "bathymetry" in error_msg
                 or "etopo" in error_msg
@@ -542,14 +483,10 @@ def enrich(
             summary=extended_summary,
         )
 
-    except (CruisePlanValidationError, FileError, BathymetryError):
-        # Re-raise our custom exceptions as-is
+    except (ConfigError, FileError, BathymetryError):
+        # Re-raise our custom exceptions as-is; any other error is a bug and
+        # propagates so the CLI can show its traceback with --verbose.
         raise
-    except KeyboardInterrupt:
-        raise  # Let CLI handle this
-    except Exception as e:
-        # Wrap unexpected errors
-        raise FileError(f"Unexpected error during enrichment: {e}") from e
 
 
 # --- Validation Functions ---
@@ -889,64 +826,11 @@ def _format_error_location(location_path: tuple, raw_config: dict) -> str:
     return " -> ".join(formatted_parts)
 
 
-def validate_with_config(
-    config_file: str | Path,
-    config: ValidateConfig = None,
-) -> ValidationResult:
-    """
-    Validate cruise configuration using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy validate()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config_file : str or Path
-        Input YAML configuration file
-    config : ValidateConfig, optional
-        Configuration object containing all validation options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    ValidationResult
-        Result object containing validation status and issues
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = validate_with_config("cruise.yaml")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import ValidateConfig, BathymetryConfig
-    >>> config = ValidateConfig(
-    ...     check_depths=True,
-    ...     tolerance=5.0,
-    ...     bathymetry=BathymetryConfig(source="gebco2025")
-    ... )
-    >>> result = validate_with_config("cruise.yaml", config)
-    """
-    if config is None:
-        config = ValidateConfig()
-
-    # Call the legacy function with expanded parameters
-    return validate(
-        config_file=config_file,
-        bathy_source=config.bathymetry.source,
-        bathy_dir=config.bathymetry.directory,
-        check_depths=config.check_depths,
-        tolerance=config.tolerance,
-        warnings_only=config.warnings_only,
-        verbose=config.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def validate(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     bathy_source: str = "gebco2025",
     bathy_dir: str = "data/bathymetry",
     check_depths: bool = True,
@@ -959,7 +843,7 @@ def validate(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML configuration file
     bathy_source : str
         Bathymetry dataset (default: "gebco2025")
@@ -985,16 +869,16 @@ def validate(
     --------
     >>> import cruiseplan
     >>> # Validate cruise configuration with depth checking
-    >>> is_valid = cruiseplan.validate(config_file="cruise.yaml", check_depths=True)
+    >>> is_valid = cruiseplan.validate(config_path="cruise.yaml", check_depths=True)
     >>> # Custom tolerance validation
-    >>> is_valid = cruiseplan.validate(config_file="cruise.yaml", tolerance=5.0)
+    >>> is_valid = cruiseplan.validate(config_path="cruise.yaml", tolerance=5.0)
     >>> if is_valid:
     ...     print("✅ Configuration is valid")
     """
     # Validate input file path using centralized utility
 
     try:
-        config_path = validate_input_file(config_file)
+        config_path = validate_input_file(config_path)
     except ValueError as e:
         raise FileError(str(e)) from e
     logger.info(f"Validating {config_path}")
@@ -1068,74 +952,11 @@ def validate(
 # --- Process Function ---
 
 
-def process_with_config(
-    config_file: str | Path,
-    config: ProcessConfig = None,
-) -> ProcessResult:
-    """
-    Process cruise configuration with unified workflow using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy process()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config_file : str or Path
-        Input YAML configuration file
-    config : ProcessConfig, optional
-        Configuration object containing all processing options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    ProcessResult
-        Result object containing enriched config and list of output files
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = process_with_config("cruise.yaml")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import ProcessConfig, BathymetryConfig
-    >>> config = ProcessConfig(
-    ...     add_depths=True,
-    ...     bathymetry=BathymetryConfig(source="gebco2025", stride=5)
-    ... )
-    >>> result = process_with_config("cruise.yaml", config)
-    """
-    if config is None:
-        config = ProcessConfig()
-
-    # Call the legacy function with expanded parameters for now
-    return process(
-        config_file=config_file,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        bathy_source=config.bathymetry.source,
-        bathy_dir=config.bathymetry.directory,
-        add_depths=config.add_depths,
-        add_coords=config.add_coords,
-        expand_sections=config.expand_sections,
-        run_validation=config.validation.run_validation,
-        run_map_generation=config.run_map_generation,
-        depth_check=config.validation.depth_check,
-        tolerance=config.validation.tolerance,
-        format=config.output.format,
-        bathy_stride=config.bathymetry.stride,
-        figsize=config.visualization.figsize,
-        no_ports=not config.visualization.include_ports,
-        include_eez=config.visualization.include_eez,
-        verbose=config.output.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def process(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     output_dir: str = "data",
     output: str | None = None,
     bathy_source: str = "gebco2025",
@@ -1168,7 +989,7 @@ def process(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML configuration file
     output_dir : str
         Output directory for generated files (default: "data")
@@ -1248,122 +1069,116 @@ def process(
             f"Invalid format {format!r}. Must be one of: {sorted(valid_formats)}"
         )
 
-    logger.info(f"Processing cruise configuration: {config_file}")
+    logger.info(f"Processing cruise configuration: {config_path}")
 
     # Validate input file
     try:
-        config_path = validate_input_file(config_file)
+        config_path = validate_input_file(config_path)
     except ValueError as e:
         raise FileError(str(e)) from e
 
     generated_files = []
     validation_result = None
 
+    # Step 1: Enrichment (always run)
+    logger.info("Enriching cruise configuration...")
     try:
-        # Step 1: Enrichment (always run)
-        logger.info("Enriching cruise configuration...")
-        try:
-            enrich_result = enrich(
-                config_file=config_file,
-                output_dir=output_dir,
-                output=output,
-                add_depths=add_depths,
-                add_coords=add_coords,
-                expand_sections=expand_sections,
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                verbose=verbose,
-            )
-            enriched_config_path = enrich_result.output_file
-            generated_files.append(enriched_config_path)
-        except Exception:
-            logger.exception("Enrichment failed")
-            logger.info("Try running validation only on your original config:")
-            logger.info(f"   cruiseplan.validate(config_file='{config_file}')")
-            logger.info("   Or use the CLI: cruiseplan validate {config_file}")
-            raise
-
-        # Step 2: Validation (optional)
-        if run_validation:
-            logger.info("Validating cruise configuration...")
-            validation_result = validate(
-                config_file=enriched_config_path,  # Use enriched config if available
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                check_depths=depth_check,
-                tolerance=tolerance,
-                verbose=verbose,
-            )
-            if not validation_result.success:
-                logger.warning("Validation completed with warnings/errors")
-
-        # Step 3: Map generation (optional)
-        if run_map_generation:
-            logger.info("Generating cruise maps...")
-
-            map_result = map(
-                config_file=enriched_config_path,  # Use enriched config if available
-                output_dir=output_dir,
-                output=output,
-                format=format,
-                bathy_source=bathy_source,
-                bathy_dir=bathy_dir,
-                bathy_stride=bathy_stride,
-                bathy_contours=bathy_contours,
-                lat_bounds=lat_bounds,
-                lon_bounds=lon_bounds,
-                figsize=figsize,
-                no_ports=no_ports,
-                no_title=no_title,
-                no_labels=no_labels,
-                no_legend=no_legend,
-                verbose=verbose,
-                max_depth=max_depth,
-                include_eez=include_eez,
-            )
-            generated_files.extend(map_result.map_files)
-
-        # Load config metadata for summary
-        try:
-            config_dict = load_yaml_safe(config_path)
-            cruise_name = config_dict.get("cruise_name", "Unknown")
-        except Exception:  # noqa: BLE001 - best-effort; summary falls back to 'Unknown'
-            cruise_name = "Unknown"
-
-        # Create comprehensive summary
-        summary = {
-            "config_file": str(config_path),
-            "cruise_name": cruise_name,
-            "enriched_config": str(enriched_config_path),
-            "operations_performed": {
-                "enrichment": True,
-                "validation": run_validation,
-                "map_generation": run_map_generation,
-            },
-            "total_files_created": len(generated_files),
-            "files_generated": len(generated_files),  # Add for CLI compatibility
-            "validation_summary": (
-                validation_result.summary if validation_result else None
-            ),
-        }
-
-        logger.info(f"Processing complete! Generated {len(generated_files)} files")
-
-        # Extract validation errors/warnings for cleaner API
-        validation_errors = validation_result.errors if validation_result else []
-        validation_warnings = validation_result.warnings if validation_result else []
-
-        return ProcessResult(
-            config=enriched_config_path,
-            files_created=generated_files,
-            summary=summary,
-            errors=validation_errors,
-            warnings=validation_warnings,
+        enrich_result = enrich(
+            config_path=config_path,
+            output_dir=output_dir,
+            output=output,
+            add_depths=add_depths,
+            add_coords=add_coords,
+            expand_sections=expand_sections,
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            verbose=verbose,
         )
-
+        enriched_config_path = enrich_result.output_file
+        generated_files.append(enriched_config_path)
     except Exception:
-        logger.exception("Processing failed")
+        logger.info("Try running validation only on your original config:")
+        logger.info(f"   cruiseplan.validate(config_path='{config_path}')")
+        logger.info(f"   Or use the CLI: cruiseplan validate {config_path}")
         raise
+
+    # Step 2: Validation (optional)
+    if run_validation:
+        logger.info("Validating cruise configuration...")
+        validation_result = validate(
+            config_path=enriched_config_path,  # Use enriched config if available
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            check_depths=depth_check,
+            tolerance=tolerance,
+            verbose=verbose,
+        )
+        if not validation_result.success:
+            logger.warning("Validation completed with warnings/errors")
+
+    # Step 3: Map generation (optional)
+    if run_map_generation:
+        logger.info("Generating cruise maps...")
+
+        map_result = map(
+            config_path=enriched_config_path,  # Use enriched config if available
+            output_dir=output_dir,
+            output=output,
+            format=format,
+            bathy_source=bathy_source,
+            bathy_dir=bathy_dir,
+            bathy_stride=bathy_stride,
+            bathy_contours=bathy_contours,
+            lat_bounds=lat_bounds,
+            lon_bounds=lon_bounds,
+            figsize=figsize,
+            no_ports=no_ports,
+            no_title=no_title,
+            no_labels=no_labels,
+            no_legend=no_legend,
+            verbose=verbose,
+            max_depth=max_depth,
+            include_eez=include_eez,
+        )
+        generated_files.extend(map_result.map_files)
+
+    # Load config metadata for summary
+    try:
+        config_dict = load_yaml_safe(config_path)
+        cruise_name = config_dict.get("cruise_name", "Unknown")
+    except Exception:  # noqa: BLE001 - best-effort; summary falls back to 'Unknown'
+        cruise_name = "Unknown"
+
+    # Create comprehensive summary
+    summary = {
+        "config_file": str(config_path),
+        "cruise_name": cruise_name,
+        "enriched_config": str(enriched_config_path),
+        "operations_performed": {
+            "enrichment": True,
+            "validation": run_validation,
+            "map_generation": run_map_generation,
+        },
+        "total_files_created": len(generated_files),
+        "files_generated": len(generated_files),  # Add for CLI compatibility
+        "validation_summary": (
+            validation_result.summary if validation_result else None
+        ),
+    }
+
+    logger.info(f"Processing complete! Generated {len(generated_files)} files")
+
+    # Extract validation errors/warnings for cleaner API
+    validation_errors = validation_result.errors if validation_result else []
+    validation_warnings = validation_result.warnings if validation_result else []
+
+    return ProcessResult(
+        config=enriched_config_path,
+        files_created=generated_files,
+        summary=summary,
+        errors=validation_errors,
+        warnings=validation_warnings,
+    )
 
 
 # --- Backward Compatibility Exports ---

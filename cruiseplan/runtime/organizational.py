@@ -8,6 +8,7 @@ Cluster, Leg) that form the structural framework for cruise execution and schedu
 import logging
 from abc import ABC, abstractmethod
 
+from cruiseplan import _deprecated
 from cruiseplan.config.activities import PointDefinition
 from cruiseplan.config.cruise_config import (
     ClusterDefinition,
@@ -16,6 +17,7 @@ from cruiseplan.config.cruise_config import (
 )
 from cruiseplan.config.ports import resolve_port_reference
 from cruiseplan.config.values import StrategyEnum
+from cruiseplan.exceptions import UnresolvedReferenceError
 from cruiseplan.runtime.operations import BaseOperation, DurationRules, OperationFactory
 from cruiseplan.timeline.distance import haversine_distance
 from cruiseplan.utils.units import NM_PER_KM
@@ -23,14 +25,11 @@ from cruiseplan.utils.units import NM_PER_KM
 logger = logging.getLogger(__name__)
 
 
-class ReferenceError(Exception):
-    """
-    Exception raised when a referenced item is not found in the catalog.
-
-    This exception is raised during the reference resolution phase when
-    string identifiers in the cruise configuration cannot be matched to
-    their corresponding definitions in the station or transit registries.
-    """
+def __getattr__(name: str) -> object:
+    """Resolve the renamed ReferenceError with a warning."""
+    return _deprecated.module_getattr(
+        __name__, name, {"ReferenceError": UnresolvedReferenceError}
+    )
 
 
 class BaseOrganizationUnit(ABC):

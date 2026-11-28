@@ -1,19 +1,67 @@
 """Old names kept for one release, in one table each; every use warns.
 
-Each entry still works in this release and is removed in :data:`REMOVED_IN`.
-The migration page lists every entry (a test checks it).
+Names renamed for 0.6.0 are removed in :data:`REMOVED_IN`; names renamed
+during 0.7 development (:data:`RENAMED_NEXT`) in :data:`REMOVED_IN_NEXT`.
+The migration pages list every entry (a test checks it).
 """
 
+import functools
+import inspect
 import warnings
+from collections.abc import Callable
+from typing import Any
 
-#: The release that removes every name in this module's tables.
+#: The release that removes the 0.6.0 renames (every table except RENAMED_NEXT).
 REMOVED_IN = "0.7.0"
+
+#: The release that removes the names in :data:`RENAMED_NEXT`.
+REMOVED_IN_NEXT = "0.8.0"
 
 #: Old dotted API name -> what to use instead.
 RENAMED: dict[str, str] = {
     "cruiseplan.CruiseSchedule": "cruiseplan.Timeline",
     "cruiseplan.timeline.CruiseSchedule": "cruiseplan.timeline.Timeline",
     "cruiseplan.timeline.scheduler.CruiseSchedule": "cruiseplan.timeline.Timeline",
+}
+
+#: Old dotted API name -> what to use instead, renamed during 0.7 development.
+RENAMED_NEXT: dict[str, str] = {
+    "cruiseplan.ValidationError": "cruiseplan.ConfigError",
+    "cruiseplan.config.exceptions.ValidationError": "cruiseplan.exceptions.ConfigError",
+    "cruiseplan.config.exceptions.FileError": "cruiseplan.exceptions.FileError",
+    "cruiseplan.config.exceptions.BathymetryError": "cruiseplan.exceptions.BathymetryError",
+    "cruiseplan.runtime.organizational.ReferenceError": (
+        "cruiseplan.exceptions.UnresolvedReferenceError"
+    ),
+    "cruiseplan.StationplanResult": "cruiseplan.ForecastResult",
+    "cruiseplan.stationplan_list": "cruiseplan.list_activities",
+    "cruiseplan.api.stationplan_api.StationplanResult": (
+        "cruiseplan.api.stationplan_api.ForecastResult"
+    ),
+    "cruiseplan.api.stationplan_api.stationplan_list": (
+        "cruiseplan.api.stationplan_api.list_activities"
+    ),
+}
+
+#: Old API name -> the call that replaces it, where the new API differs in shape.
+#: Each old name still works as before until :data:`REMOVED_IN_NEXT`.
+REPLACED_NEXT: dict[str, str] = {
+    f"{module}.{old}": f"cruiseplan.forecast(..., {call})"
+    for module in ("cruiseplan", "cruiseplan.api.stationplan_api")
+    for old, call in (
+        ("stationplan_forecast", "format='text'"),
+        ("stationplan_tex", "format='tex'"),
+        ("stationplan_forecast_tex", "format='tex', start_index=, start_time="),
+        ("stationplan_waypoints", "format='waypoints'"),
+        ("stationplan_forecast_kml", "format='kml'"),
+        ("stationplan_forecast_png", "format='png'"),
+    )
+}
+
+#: Old keyword of a verb -> new keyword, renamed during 0.7 development.
+RENAMED_KEYWORDS_NEXT: dict[str, str] = {
+    "config_file": "config_path",
+    "schedule_file": "schedule_path",
 }
 
 #: Old YAML key -> new YAML key (the unit is in the name). The same old key
@@ -56,11 +104,14 @@ RECORD_KEYS: dict[str, str] = {
 
 def message(old: str) -> str:
     """Return the warning text for the deprecated API name *old*."""
+    if old in RENAMED_NEXT or old in REPLACED_NEXT:
+        new = RENAMED_NEXT.get(old) or REPLACED_NEXT[old]
+        return f"{old} is deprecated and is removed in {REMOVED_IN_NEXT}; use {new}."
     return f"{old} is deprecated and is removed in {REMOVED_IN}; use {RENAMED[old]}."
 
 
 def warn(old: str, *, stacklevel: int = 3) -> None:
-    """Warn that the API name *old* (a key of :data:`RENAMED`) is deprecated."""
+    """Warn that the API name *old* (in :data:`RENAMED` or :data:`RENAMED_NEXT`) is deprecated."""
     warnings.warn(message(old), DeprecationWarning, stacklevel=stacklevel)
 
 
@@ -118,7 +169,64 @@ def module_getattr(module: str, name: str, replacements: dict[str, object]) -> o
         If *name* is not a deprecated attribute of *module*.
     """
     old = f"{module}.{name}"
-    if old in RENAMED and name in replacements:
+    known = old in RENAMED or old in RENAMED_NEXT or old in REPLACED_NEXT
+    if known and name in replacements:
         warn(old, stacklevel=4)
         return replacements[name]
     raise AttributeError(f"module {module!r} has no attribute {name!r}")
+
+
+def verb(func: Callable[..., Any]) -> Callable[..., Any]:
+    """
+    Accept a verb's old keywords and old positional calls, with a warning.
+
+    The verbs take the thing they work on by position and every option by
+    keyword.
+    Until :data:`REMOVED_IN_NEXT`, a keyword in :data:`RENAMED_KEYWORDS_NEXT`
+    and options given by position still work, each with a DeprecationWarning.
+
+    Parameters
+    ----------
+    func : callable
+        The verb, with its options keyword-only.
+
+    Returns
+    -------
+    callable
+        The verb, accepting the old calls.
+    """
+    params = inspect.signature(func).parameters.values()
+    names = [p.name for p in params]
+    n_positional = sum(p.kind is p.POSITIONAL_OR_KEYWORD for p in params)
+    name = f"cruiseplan.{func.__name__}"
+
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 - passes any verb's arguments through
+        for old, new in RENAMED_KEYWORDS_NEXT.items():
+            if old in kwargs:
+                if new in kwargs:
+                    raise TypeError(f"{name}() got both {old}= and {new}=")
+                warnings.warn(
+                    f"{name}({old}=) is deprecated and is removed in "
+                    f"{REMOVED_IN_NEXT}; use {new}=.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+                kwargs[new] = kwargs.pop(old)
+        if len(args) > n_positional:
+            warnings.warn(
+                f"{name}(): options given by position are deprecated and are "
+                f"removed in {REMOVED_IN_NEXT}; give them by keyword.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            for key, value in zip(
+                names[n_positional:], args[n_positional:], strict=False
+            ):
+                if key in kwargs:
+                    raise TypeError(f"{name}() got multiple values for {key}")
+                kwargs[key] = value
+            args = args[:n_positional]
+        return func(*args, **kwargs)
+
+    return wrapper
