@@ -26,6 +26,7 @@ from cruiseplan.output.output_utils import (
     get_activity_position,
 )
 from cruiseplan.output.provenance import provenance_lines
+from cruiseplan.timeline.distance import haversine_distance
 from cruiseplan.timeline.record import ActivityRecord, Timeline
 from cruiseplan.timeline.scheduler import (
     calculate_timeline_statistics,
@@ -506,7 +507,6 @@ class HTMLGenerator:
         _config : CruiseConfig
             Cruise configuration
         """
-        from cruiseplan.timeline.distance import haversine_distance
 
         def calculate_transit_duration(
             start_pos: str, end_pos: str, vessel_speed_knots: float = 8.0

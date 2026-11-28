@@ -54,6 +54,7 @@ For more advanced usage, import the underlying classes directly:
 
 import logging
 
+from cruiseplan import _deprecated
 from cruiseplan.api import (
     StationplanResult,
     bathymetry,
@@ -143,6 +144,4 @@ __all__ = [
 
 def __getattr__(name: str) -> object:
     """Resolve deprecated names (CruiseSchedule) with a warning."""
-    from cruiseplan import _deprecated
-
     return _deprecated.module_getattr(__name__, name, {"CruiseSchedule": Timeline})

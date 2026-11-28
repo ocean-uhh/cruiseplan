@@ -67,6 +67,7 @@ dev = [
   "mock",
   "black>=26.5.1",
   "ruff>=0.15.20",
+  "import-linter>=2.1",
   "pre-commit>=4.3.0",
   "codespell",
   "mypy>=1.19.1",
@@ -206,4 +207,40 @@ exclude_lines = [
     "pragma: no cover",
     "if __name__ == .__main__.:",
     "raise NotImplementedError",
+]
+
+# Import contracts (lint-imports). The layers run top to bottom: a package imports only
+# packages below it. Each ignored import breaks a rule today and is listed with the
+# piece of work that removes it; a pull request that fixes one deletes its line.
+[tool.importlinter]
+root_package = "cruiseplan"
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Layers"
+type = "layers"
+layers = [
+  "cruiseplan.cli",
+  "cruiseplan.api",
+  "cruiseplan.interactive",
+  "cruiseplan.output | cruiseplan.forecast",
+  "cruiseplan.data",
+  "cruiseplan.timeline",
+  "cruiseplan.runtime",
+  "cruiseplan.config",
+  "cruiseplan.utils",
+]
+ignore_imports = [
+  # Package layout: distance and duration are base calculations; they move below runtime.
+  "cruiseplan.runtime.operations -> cruiseplan.timeline.duration",
+  "cruiseplan.runtime.operations -> cruiseplan.timeline.distance",
+  "cruiseplan.runtime.organizational -> cruiseplan.timeline.distance",
+  "cruiseplan.runtime.enrichment -> cruiseplan.timeline.distance",
+  # Package layout: enrichment and validation are pipeline steps; they move above the readers.
+  "cruiseplan.runtime.enrichment -> cruiseplan.data.bathymetry",
+  "cruiseplan.runtime.validation -> cruiseplan.data.bathymetry",
+  # Package layout: readers do not draw; the map calls move to the plotters or the verbs.
+  "cruiseplan.data.pangaea -> cruiseplan.output.map_generator",
+  # Package layout: the schedule reader moves to the readers, below the writers.
+  "cruiseplan.output.latex_generator -> cruiseplan.forecast.reader",
 ]

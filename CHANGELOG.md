@@ -10,6 +10,17 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Time windows: `time_windows: {mooring: day}` (by operation type) and `time_window: day | night | any` on a point, line or area; an operation outside its window waits for it, as a "Waiting before" row.
 
+### Changed
+
+- `OperationFactory` moved to `cruiseplan.runtime.operations`; it is still importable from `cruiseplan.timeline.scheduler`.
+- Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
+- The cruiseplan version in outputs and `cruiseplan --version` comes from the installed package metadata.
+
+### Removed
+
+- `cruiseplan.timeline.scheduler.generate_cruise_schedule`: unused, and its `validate_depths=True` path imported a module that does not exist; use `cruiseplan.schedule`.
+- `cruiseplan.data.eez_boundaries.get_cruise_area_bbox`: unused.
+
 ## [0.6.0] - 2026-11-28
 
 ### Breaking changes

@@ -360,7 +360,7 @@ def test_current_position_in_kml_and_png(tmp_path, monkeypatch):
         return output_file
 
     monkeypatch.setattr(
-        "cruiseplan.output.map_generator.generate_map_from_timeline", capture_map
+        "cruiseplan.api.stationplan_api.generate_map_from_timeline", capture_map
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

@@ -18,7 +18,7 @@ from cruiseplan.cli.stations import run
 class TestPangaeaDataLoading:
     """Test PANGAEA data loading for stations."""
 
-    @patch("cruiseplan.data.pangaea.load_campaign_data")
+    @patch("cruiseplan.api.stations_api.load_campaign_data")
     def test_load_pangaea_data_success(self, mock_load):
         """Test successful PANGAEA data loading."""
         mock_data = [
@@ -36,7 +36,7 @@ class TestPangaeaDataLoading:
         assert result == mock_data
         mock_load.assert_called_once()
 
-    @patch("cruiseplan.data.pangaea.load_campaign_data")
+    @patch("cruiseplan.api.stations_api.load_campaign_data")
     def test_load_pangaea_data_empty(self, mock_load):
         """Test loading empty PANGAEA data."""
         mock_load.return_value = []
@@ -44,7 +44,7 @@ class TestPangaeaDataLoading:
         with pytest.raises(ValueError, match="No campaign data found"):
             load_pangaea_campaign_data(Path("empty.pkl"))
 
-    @patch("cruiseplan.data.pangaea.load_campaign_data")
+    @patch("cruiseplan.api.stations_api.load_campaign_data")
     def test_load_pangaea_data_import_error(self, mock_load):
         """Test handling of import errors."""
         mock_load.side_effect = ImportError("Module not found")
@@ -105,7 +105,7 @@ class TestCoordinateBounds:
 class TestMainCommand:
     """Test main command integration."""
 
-    @patch("cruiseplan.interactive.station_picker.StationPicker")
+    @patch("cruiseplan.api.stations_api.StationPicker")
     @patch("matplotlib.pyplot.show")
     @patch("cruiseplan.api.stations_api.load_pangaea_campaign_data")
     @patch("cruiseplan.api.stations_api.validate_input_file")
@@ -159,7 +159,7 @@ class TestMainCommand:
         mock_picker_class.assert_called_once()
         mock_picker.show.assert_called_once()
 
-    @patch("cruiseplan.interactive.station_picker.StationPicker")
+    @patch("cruiseplan.api.stations_api.StationPicker")
     @patch("matplotlib.pyplot.show")
     @patch("cruiseplan.api.stations_api.validate_output_directory")
     def test_main_without_pangaea(
@@ -275,9 +275,7 @@ class TestMainCommand:
             bathy_source="etopo2022",
         )
 
-        with patch(
-            "cruiseplan.interactive.station_picker.StationPicker"
-        ) as mock_picker_class:
+        with patch("cruiseplan.api.stations_api.StationPicker") as mock_picker_class:
             mock_picker = MagicMock()
             mock_picker_class.return_value = mock_picker
             mock_picker.show.side_effect = KeyboardInterrupt()

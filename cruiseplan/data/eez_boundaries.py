@@ -28,7 +28,7 @@ import geopandas as gpd
 from shapely.geometry import Point
 
 if TYPE_CHECKING:
-    from cruiseplan.runtime.cruise import CruiseInstance
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -350,46 +350,3 @@ def get_eez_for_point(lat: float, lon: float) -> dict | None:
         "area_km2": eez_info.get("AREA_KM2", 0),
         "iso_code": eez_info.get("ISO_SOV1", "Unknown"),
     }
-
-
-def get_cruise_area_bbox(cruise: "CruiseInstance") -> tuple[float, float, float, float]:
-    """
-    Calculate bounding box for cruise area based on all station positions.
-
-    Parameters
-    ----------
-    cruise : CruiseInstance
-        Cruise object with station registry.
-
-    Returns
-    -------
-    tuple of float
-        Bounding box (min_lon, min_lat, max_lon, max_lat) with 5% padding.
-    """
-    from cruiseplan.output.map_generator import extract_points_from_cruise
-
-    points = extract_points_from_cruise(cruise, include_ports=True)
-
-    if not points:
-        # Default to global bounds if no points
-        return (-180, -90, 180, 90)
-
-    lats = [p["lat"] for p in points if p["lat"] is not None]
-    lons = [p["lon"] for p in points if p["lon"] is not None]
-
-    if not lats or not lons:
-        return (-180, -90, 180, 90)
-
-    min_lat, max_lat = min(lats), max(lats)
-    min_lon, max_lon = min(lons), max(lons)
-
-    # Add 5% padding
-    lat_padding = (max_lat - min_lat) * 0.05
-    lon_padding = (max_lon - min_lon) * 0.05
-
-    return (
-        min_lon - lon_padding,
-        min_lat - lat_padding,
-        max_lon + lon_padding,
-        max_lat + lat_padding,
-    )

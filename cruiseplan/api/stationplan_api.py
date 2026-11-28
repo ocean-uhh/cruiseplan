@@ -24,9 +24,16 @@ from cruiseplan.forecast.generator import (
     ship_time_offset,
     time_zone_label,
 )
-from cruiseplan.forecast.reader import read_schedule
+from cruiseplan.forecast.reader import _float, _text, read_schedule, stored_kind
 from cruiseplan.output.kml_generator import KMLGenerator
+from cruiseplan.output.latex_generator import (
+    LaTeXGenerator,
+    generate_letsgo_table_from_netcdf,
+)
+from cruiseplan.output.map_generator import generate_map_from_timeline
 from cruiseplan.timeline.record import KIND_OPERATION_CLASS, ActivityRecord, kind_of
+from cruiseplan.utils.coordinates import ddm_parts
+from cruiseplan.utils.units import round_to_minutes
 
 logger = logging.getLogger(__name__)
 
@@ -275,8 +282,6 @@ def stationplan_tex(
     ...     print(f"Error: {result.message}")
     """
     try:
-        from cruiseplan.output.latex_generator import generate_letsgo_table_from_netcdf
-
         schedule_path = Path(schedule_file)
         logger.info(f"Generating TeX table from schedule: {schedule_path}")
 
@@ -397,8 +402,6 @@ def _build_tex_forecast_record(
         else 0.0
     )
 
-    from cruiseplan.forecast.reader import _float, _text, stored_kind
-
     kind = "transit" if index < 0 else stored_kind(schedule, index)
     return ActivityRecord(
         kind=kind,
@@ -478,8 +481,6 @@ def stationplan_forecast_tex(
         Result object with success status and generated file path
     """
     try:
-        from cruiseplan.output.latex_generator import LaTeXGenerator
-
         schedule_path = Path(schedule_file)
         logger.info(
             f"Generating TeX forecast from {schedule_path} starting at index {start_index}"
@@ -690,9 +691,6 @@ def stationplan_waypoints(
         Result object containing success status and waypoint content
     """
     try:
-        from cruiseplan.forecast.generator import generate_forecast
-        from cruiseplan.forecast.reader import read_schedule
-
         logger.info(f"Generating bridge waypoints from {schedule_file}")
 
         # Read the schedule file
@@ -705,8 +703,6 @@ def stationplan_waypoints(
         # Default start_time to now, rounded to 10 minutes (like letsgo.m)
         if start_time is None:
             from datetime import UTC, datetime
-
-            from cruiseplan.utils.units import round_to_minutes
 
             now = datetime.now(UTC).replace(tzinfo=None)
             start_time = round_to_minutes(now, 10).isoformat()
@@ -835,8 +831,6 @@ def stationplan_waypoints(
 
 def _format_ddm_coordinate(decimal_degrees: float, coord_type: str) -> str:
     """Format a coordinate in degrees decimal minutes for bridge waypoints."""
-    from cruiseplan.utils.coordinates import ddm_parts
-
     degrees, minutes = ddm_parts(decimal_degrees, 2)
 
     if coord_type == "lat":
@@ -933,8 +927,6 @@ def _convert_raw_activity_to_kml_record(
             return str(schedule[var][index].values).strip()
         return default
 
-    from cruiseplan.forecast.reader import stored_kind
-
     operation_class = stored("operation_class", "PointOperation")
     if operation_class not in {"PointOperation", "LineOperation", "AreaOperation"}:
         return None  # only scientific operations and ports are shown
@@ -1012,9 +1004,6 @@ def stationplan_forecast_kml(
             return StationplanResult(
                 success=False, message=f"Schedule file not found: {schedule_path}"
             )
-
-        from cruiseplan.forecast.generator import generate_forecast
-        from cruiseplan.forecast.reader import read_schedule
 
         # Read schedule and generate forecast with proper time shifting
         schedule = read_schedule(schedule_file)
@@ -1152,10 +1141,6 @@ def stationplan_forecast_png(
         Result object with success status, message, and output path
     """
     try:
-        from cruiseplan.forecast.generator import generate_forecast
-        from cruiseplan.forecast.reader import read_schedule
-        from cruiseplan.output.map_generator import generate_map_from_timeline
-
         schedule_path = Path(schedule_file)
         if not schedule_path.exists():
             return StationplanResult(

@@ -22,11 +22,17 @@ from jinja2 import Environment, FileSystemLoader
 
 from cruiseplan.config.cruise_config import CruiseConfig
 from cruiseplan.config.values import DEFAULT_DEPTH, DEFAULT_MOORING_DURATION_MIN
+from cruiseplan.forecast.reader import netcdf_to_activity_records, read_schedule
 from cruiseplan.output.output_utils import _duration_hours, _positive_depth
 from cruiseplan.output.provenance import provenance_lines
 from cruiseplan.timeline.record import ActivityRecord
-from cruiseplan.timeline.scheduler import fill_duration_summary, timeline_minutes
+from cruiseplan.timeline.scheduler import (
+    calculate_timeline_statistics,
+    fill_duration_summary,
+    timeline_minutes,
+)
 from cruiseplan.utils.coordinates import ddm_parts, distance_nm, format_position_latex
+from cruiseplan.utils.io import setup_output_paths
 from cruiseplan.utils.units import hours_to_days, round_to_minutes
 
 logger = logging.getLogger(__name__)
@@ -395,7 +401,6 @@ class LaTeXGenerator:
         summary_rows = []
 
         # Use scheduler statistics instead of manual calculations
-        from cruiseplan.timeline.scheduler import calculate_timeline_statistics
 
         stats = calculate_timeline_statistics(timeline)
 
@@ -1031,8 +1036,6 @@ def generate_letsgo_table_from_netcdf(
     Path
         Path to generated .tex file
     """
-    from cruiseplan.forecast.reader import netcdf_to_activity_records, read_schedule
-
     if output_path is None:
         output_path = netcdf_path.with_suffix(".tex")
 
@@ -1101,8 +1104,6 @@ def generate_latex_tables(
 
     # Use provided base_name or generate one if not provided
     if base_name is None:
-        from cruiseplan.utils.io import setup_output_paths
-
         _, base_name = setup_output_paths(
             config_file="dummy", output_dir=str(output_dir), output=None
         )

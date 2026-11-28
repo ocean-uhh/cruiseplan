@@ -10,6 +10,8 @@ from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from typing import Literal, get_args
 
+from cruiseplan import _deprecated
+
 ActivityKind = Literal[
     "station", "mooring", "line", "area", "transit", "port", "buffer", "wait"
 ]
@@ -228,8 +230,6 @@ class ActivityRecord:
 
     def __getitem__(self, key: str) -> object:
         """Return the attribute for a dictionary key, with a deprecation warning."""
-        from cruiseplan import _deprecated
-
         _deprecated.warn_record_key(key)
         return getattr(self, _deprecated.RECORD_KEYS.get(key, key))
 

@@ -8,6 +8,7 @@ schedule can be traced back without the command line that produced it.
 
 import hashlib
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 
 from cruiseplan.config.cruise_config import CruiseConfig
@@ -18,13 +19,12 @@ def _utc_now() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def _package_version() -> str:
-    """Return the installed cruiseplan version, or 'unknown'."""
+def package_version() -> str:
+    """Return the installed cruiseplan version, or 'unknown' when it is not installed."""
     try:
-        from cruiseplan._version import __version__
-    except ImportError:
+        return metadata.version("cruiseplan")
+    except metadata.PackageNotFoundError:
         return "unknown"
-    return __version__
 
 
 def record_source_config(config: CruiseConfig, config_path: str | Path) -> None:
@@ -102,7 +102,7 @@ def planning_provenance(config: CruiseConfig) -> dict[str, str | float | int]:
     source = getattr(config, "source_config_provenance", None) or {}
     bathymetry_source, depths_filled = _bathymetry_source(config)
     fields: dict[str, str | float | int] = {
-        "cruiseplan_version": _package_version(),
+        "cruiseplan_version": package_version(),
         "source_config": source.get("file", "not recorded"),
         "source_config_sha256": source.get("sha256", "not recorded"),
         "bathymetry_source": bathymetry_source,

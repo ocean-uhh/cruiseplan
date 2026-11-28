@@ -29,14 +29,17 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install ruff
-        run: python -m pip install ruff
+      - name: Install ruff and import-linter
+        run: python -m pip install ruff import-linter
 
       - name: Ruff check
         run: ruff check .
 
       - name: Ruff format
         run: ruff format --check .
+
+      - name: Import contracts
+        run: PYTHONPATH=. lint-imports
 
   test:
     name: ${{ matrix.os }} / Py ${{ matrix.python-version }}

@@ -34,6 +34,7 @@ from cruiseplan.config.fields import (
     ACTIVITIES_FIELD,
     AREA_ALLOWED_FIELDS,
     AREA_VERTEX_FIELD,
+    AREAS_FIELD,
     ARRIVAL_PORT_FIELD,
     CLUSTER_ALLOWED_FIELDS,
     DEPARTURE_PORT_FIELD,
@@ -41,13 +42,18 @@ from cruiseplan.config.fields import (
     LAST_ACTIVITY_FIELD,
     LATITUDE_FIELD,
     LEG_ALLOWED_FIELDS,
+    LEGS_FIELD,
     LINE_ALLOWED_FIELDS,
     LINE_VERTEX_FIELD,
+    LINES_FIELD,
     LONGITUDE_FIELD,
     POINT_ALLOWED_FIELDS,
+    POINTS_FIELD,
+    PORTS_FIELD,
     TIME_WINDOWS_FIELD,
+    YAML_FIELD_ORDER,
 )
-from cruiseplan.config.yaml_io import save_yaml
+from cruiseplan.config.yaml_io import dict_to_yaml_string, save_yaml
 
 if TYPE_CHECKING:
     from cruiseplan.runtime.cruise import CruiseInstance
@@ -144,8 +150,6 @@ def serialize_definition(
     dict[str, Any]
         Dictionary containing only the allowed fields with their values in canonical order
     """
-    from cruiseplan.config.fields import YAML_FIELD_ORDER
-
     output = {}
 
     # Serialize fields in canonical order using YAML_FIELD_ORDER
@@ -365,15 +369,6 @@ def to_commented_dict(cruise_instance: "CruiseInstance") -> dict[str, Any]:
     Comment preservation is handled at the YAML layer using ruamel.yaml
     with end-of-line and section header comment support.
     """
-    from cruiseplan.config.fields import (
-        AREAS_FIELD,
-        LEGS_FIELD,
-        LINES_FIELD,
-        POINTS_FIELD,
-        PORTS_FIELD,
-        YAML_FIELD_ORDER,
-    )
-
     # Start with canonical field ordering
     output = {}
 
@@ -489,8 +484,6 @@ def to_yaml(
         if add_comments:
             from ruamel.yaml.comments import CommentedMap
 
-            from cruiseplan.config.yaml_io import dict_to_yaml_string
-
             # Convert to CommentedMap with section comments
             commented_data = CommentedMap(output_dict)
 
@@ -522,6 +515,5 @@ def to_yaml(
         logger.info(f"Saved cruise configuration to {output_path}")
         return None
     # Return as string
-    from cruiseplan.config.yaml_io import dict_to_yaml_string
 
     return dict_to_yaml_string(output_dict, add_comments=add_comments)

@@ -15,6 +15,8 @@ from cruiseplan.api.types import BaseResult
 from cruiseplan.config.cruise_config import CruiseConfig
 from cruiseplan.config.loader import prepare_config
 from cruiseplan.config.yaml_io import load_yaml
+from cruiseplan.data.pangaea import load_campaign_data
+from cruiseplan.interactive.station_picker import StationPicker
 from cruiseplan.utils.coordinates import _validate_coordinate_bounds
 from cruiseplan.utils.io import (
     generate_output_filename,
@@ -143,8 +145,6 @@ def load_pangaea_campaign_data(pangaea_file: Path) -> list[dict]:
         If file cannot be loaded or contains no data.
     """
     try:
-        from cruiseplan.data.pangaea import load_campaign_data
-
         campaign_data = load_campaign_data(pangaea_file)
 
         if not campaign_data:
@@ -493,8 +493,6 @@ def stations(
 
     # Import and initialize the interactive picker
     try:
-        from cruiseplan.interactive.station_picker import StationPicker
-
         picker = StationPicker(
             campaign_data=campaign_data,
             existing_stations=config_stations_data,

@@ -9,7 +9,7 @@ import cruiseplan
 class TestBathymetryAPI:
     """Test the cruiseplan.bathymetry() API function."""
 
-    @patch("cruiseplan.data.bathymetry.download_bathymetry")
+    @patch("cruiseplan.api.data.download_bathymetry")
     def test_bathymetry_default_parameters(self, mock_download):
         """Test bathymetry function with default parameters."""
         mock_download.return_value = Path("/data/gebco2025/bathymetry/gebco2025.nc")
@@ -23,7 +23,7 @@ class TestBathymetryAPI:
         assert isinstance(result, cruiseplan.BathymetryResult)
         assert result.data_file == Path("/data/gebco2025/bathymetry/gebco2025.nc")
 
-    @patch("cruiseplan.data.bathymetry.download_bathymetry")
+    @patch("cruiseplan.api.data.download_bathymetry")
     @patch("pathlib.Path.mkdir")
     def test_bathymetry_custom_parameters(self, mock_mkdir, mock_download):
         """Test bathymetry function with custom parameters."""
@@ -43,7 +43,7 @@ class TestValidateAPI:
     """Test the cruiseplan.validate() API function."""
 
     @patch("cruiseplan.api.process_cruise._validate_configuration")
-    @patch("cruiseplan.utils.io.validate_input_file")
+    @patch("cruiseplan.api.process_cruise.validate_input_file")
     def test_validate_success(self, mock_file_validate, mock_validate):
         """Test successful validation."""
         mock_file_validate.return_value = Path("test.yaml")  # Mock file validation
@@ -57,7 +57,7 @@ class TestValidateAPI:
         assert result.success is True
 
     @patch("cruiseplan.api.process_cruise._validate_configuration")
-    @patch("cruiseplan.utils.io.validate_input_file")
+    @patch("cruiseplan.api.process_cruise.validate_input_file")
     def test_validate_failure(self, mock_file_validate, mock_validate):
         """Test failed validation."""
         mock_file_validate.return_value = Path("test.yaml")  # Mock file validation
@@ -70,7 +70,7 @@ class TestValidateAPI:
         assert result.success is False
 
     @patch("cruiseplan.api.process_cruise._validate_configuration")
-    @patch("cruiseplan.utils.io.validate_input_file")
+    @patch("cruiseplan.api.process_cruise.validate_input_file")
     def test_validate_custom_parameters(self, mock_file_validate, mock_validate):
         """Test validation with custom parameters."""
         mock_file_validate.return_value = Path("custom.yaml")  # Mock file validation
@@ -97,7 +97,7 @@ class TestEnrichAPI:
     """Test the cruiseplan.enrich() API function."""
 
     @patch("cruiseplan.api.process_cruise._enrich_configuration")
-    @patch("cruiseplan.utils.io.validate_input_file")
+    @patch("cruiseplan.api.process_cruise.validate_input_file")
     @patch("cruiseplan.utils.io.validate_output_directory")
     def test_enrich_success(
         self, mock_validate_output, mock_validate_input, mock_enrich
@@ -145,7 +145,7 @@ class TestEnrichAPI:
         assert isinstance(result.summary, dict)
 
     @patch("cruiseplan.api.process_cruise._enrich_configuration")
-    @patch("cruiseplan.utils.io.validate_input_file")
+    @patch("cruiseplan.api.process_cruise.validate_input_file")
     @patch("cruiseplan.utils.io.validate_output_directory")
     def test_enrich_custom_output(
         self, mock_validate_output, mock_validate_input, mock_enrich

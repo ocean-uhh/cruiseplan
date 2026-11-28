@@ -30,6 +30,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from cruiseplan.config.activities import PointDefinition
+
 # Global port registry with common maritime research destinations
 GLOBAL_PORTS: dict[str, dict[str, str | float]] = {
     # North Atlantic Research Ports
@@ -460,9 +462,6 @@ def resolve_port_reference(
     ValueError
         If string reference is not found in catalog or global registry.
     """
-    # Import locally to avoid circular dependency
-    from cruiseplan.config.activities import PointDefinition
-
     # If already a PointDefinition object, return as-is
     if isinstance(port_ref, PointDefinition):
         return port_ref
@@ -601,8 +600,6 @@ def add_custom_port(port_id: str, port_data: dict[str, Any]) -> None:
 
     # Validate the port data by creating a PointDefinition
     try:
-        from cruiseplan.config.activities import PointDefinition
-
         PointDefinition(**port_data)
     except Exception as e:
         raise ValueError(f"Invalid port data: {e}") from e

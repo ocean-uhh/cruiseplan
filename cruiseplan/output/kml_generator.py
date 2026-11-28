@@ -23,6 +23,7 @@ from pathlib import Path
 from cruiseplan.config.cruise_config import CruiseConfig
 from cruiseplan.output.output_utils import round_time_to_minute
 from cruiseplan.timeline.record import ActivityRecord
+from cruiseplan.utils.coordinates import distance_nm
 
 logger = logging.getLogger(__name__)
 
@@ -438,7 +439,6 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
                 route_distance = getattr(line, "distance", None)
                 if route_distance is None or route_distance == "calculated":
                     # Calculate distance if not provided
-                    from cruiseplan.utils.coordinates import distance_nm
 
                     route_distance = distance_nm(
                         (start_lat, start_lon), (end_lat, end_lon)

@@ -25,11 +25,15 @@ from cruiseplan.config.activities import (
     PointDefinition,
 )
 from cruiseplan.config.fields import ACTION_FIELD
+from cruiseplan.config.ports import resolve_port_reference
 from cruiseplan.config.values import (
     DEFAULT_DEPTH,
     DEFAULT_MOORING_DURATION_MIN,
     ActionEnum,
 )
+from cruiseplan.timeline.distance import haversine_distance, route_distance
+from cruiseplan.timeline.duration import DurationCalculator
+from cruiseplan.utils.units import hours_to_minutes, km_to_nm
 
 if TYPE_CHECKING:
     from cruiseplan.config.cruise_config import CruiseConfig
@@ -308,7 +312,6 @@ class PointOperation(BaseOperation):
             return self.manual_duration
 
         # Import calculator
-        from cruiseplan.timeline.duration import DurationCalculator
 
         if not hasattr(rules, "config"):
             return 0.0
@@ -567,8 +570,6 @@ class LineOperation(BaseOperation):
             return 0.0
 
         # Use centralized calculators
-        from cruiseplan.timeline.distance import route_distance
-        from cruiseplan.timeline.duration import DurationCalculator
 
         # Calculate route distance using centralized function
         route_distance_km = route_distance(self.route)
@@ -584,7 +585,6 @@ class LineOperation(BaseOperation):
             )
             return calc.calculate_transit_time(route_distance_km, effective_speed)
         # Fallback for cases without config
-        from cruiseplan.utils.units import hours_to_minutes, km_to_nm
 
         vessel_speed = self.speed or 10.0
         route_distance_nm = km_to_nm(route_distance_km)
@@ -645,8 +645,6 @@ class LineOperation(BaseOperation):
             return 0.0
 
         # Use centralized calculators
-        from cruiseplan.timeline.distance import route_distance
-        from cruiseplan.utils.units import km_to_nm
 
         # Calculate route distance and convert to nautical miles
         route_distance_km = route_distance(self.route)
@@ -1017,9 +1015,6 @@ class NavigationalTransit(BaseOperation):
         float
             Distance in nautical miles.
         """
-        from cruiseplan.timeline.distance import haversine_distance
-        from cruiseplan.utils.units import km_to_nm
-
         distance_km = haversine_distance(
             self.from_op.get_exit_point(), self.to_op.get_entry_point()
         )
@@ -1035,3 +1030,49 @@ class NavigationalTransit(BaseOperation):
             Speed in knots.
         """
         return self.vessel_speed
+
+
+class OperationFactory:
+    """Factory for creating operation objects from configuration data."""
+
+    def __init__(self, config: "CruiseConfig") -> None:
+        self.config = config
+
+    def create_operation(self, name: str, leg_name: str) -> BaseOperation:  # noqa: ARG002 - public signature; leg_name not used yet
+        """Create operation from configuration using catalog-based type detection."""
+        # Check each catalog to find the operation
+        catalog_checks = [
+            ("points", "point"),
+            ("ports", "point"),
+            ("lines", "line"),
+            ("areas", "area"),
+        ]
+
+        for catalog_name, operation_type in catalog_checks:
+            catalog = getattr(self.config, catalog_name, None)
+            if not catalog:
+                continue
+
+            for item in catalog:
+                if item.name == name:
+                    # Use appropriate factory based on operation type
+                    if operation_type == "point":
+                        # Special handling for ports which use PortDefinition instead of StationDefinition
+                        if catalog_name == "ports":
+                            return PointOperation.from_port(item)
+                        return PointOperation.from_pydantic(item)
+                    if operation_type == "line":
+                        return LineOperation.from_pydantic(
+                            item, self.config.default_vessel_speed_kt
+                        )
+                    if operation_type == "area":
+                        return AreaOperation.from_pydantic(item)
+
+        # Fallback: Try to resolve from global ports registry
+        try:
+            port_def = resolve_port_reference(name)
+            return PointOperation.from_port(port_def)
+        except ValueError:
+            pass
+
+        raise ValueError(f"Could not resolve operation: {name}")

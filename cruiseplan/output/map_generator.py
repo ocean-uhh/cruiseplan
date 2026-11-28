@@ -22,7 +22,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 
+from cruiseplan.data.bathymetry import get_bathymetry_manager
+from cruiseplan.data.eez_boundaries import load_eez_data
 from cruiseplan.timeline.record import ActivityRecord, Timeline
+from cruiseplan.utils.plot_config import (
+    create_bathymetry_colormap,
+    get_colormap,
+    get_plot_style,
+)
 
 if TYPE_CHECKING:
     from cruiseplan.config.activities import PointDefinition
@@ -547,12 +554,6 @@ def plot_bathymetry(
         True if bathymetry was successfully plotted, False otherwise
     """
     try:
-        from cruiseplan.data.bathymetry import get_bathymetry_manager
-        from cruiseplan.utils.plot_config import (
-            create_bathymetry_colormap,
-            get_colormap,
-        )
-
         logger.info(
             f"Loading bathymetry for region: {bathy_min_lat:.1f}°-{bathy_max_lat:.1f}°N, {bathy_min_lon:.1f}°-{bathy_max_lon:.1f}°E"
         )
@@ -699,8 +700,6 @@ def plot_cruise_elements(
     no_legend : bool, optional
         Omit the legend (default False).
     """
-    from cruiseplan.utils.plot_config import get_plot_style
-
     # Set display limits
     final_min_lon, final_max_lon, final_min_lat, final_max_lat = display_bounds
     ax.set_xlim(final_min_lon, final_max_lon)
@@ -1466,12 +1465,6 @@ def _add_eez_to_static_map(
     display_bounds : tuple of float
         Map extent as (min_lon, max_lon, min_lat, max_lat).
     """
-    try:
-        from cruiseplan.data.eez_boundaries import load_eez_data
-    except ImportError as e:
-        logger.warning(f"Cannot add EEZ boundaries - missing dependencies: {e}")
-        return
-
     min_lon, max_lon, min_lat, max_lat = display_bounds
     bbox = (min_lon, min_lat, max_lon, max_lat)
 
@@ -1517,12 +1510,6 @@ def _add_eez_boundaries(folium_map: folium.Map, tracks: list[dict[str, Any]]) ->
     tracks : list of dict
         Track data to determine appropriate bounding box.
     """
-    try:
-        from cruiseplan.data.eez_boundaries import load_eez_data
-    except ImportError as e:
-        logger.warning(f"Cannot add EEZ boundaries - missing dependencies: {e}")
-        return
-
     # Calculate bounding box from all tracks
     all_lats = []
     all_lons = []

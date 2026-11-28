@@ -10,9 +10,14 @@ import logging
 from typing import TYPE_CHECKING
 
 from cruiseplan.config.activities import PointDefinition
-from cruiseplan.config.values import DEFAULT_DEPTH, DEFAULT_STATION_SPACING_KM
+from cruiseplan.config.values import (
+    DEFAULT_DEPTH,
+    DEFAULT_MOORING_DURATION_MIN,
+    DEFAULT_STATION_SPACING_KM,
+)
 from cruiseplan.data.bathymetry import get_bathymetry_manager
 from cruiseplan.timeline.distance import haversine_distance
+from cruiseplan.utils.coordinates import CoordConverter, format_ddm_comment
 from cruiseplan.utils.plot_config import interpolate_great_circle_position
 
 if TYPE_CHECKING:
@@ -359,7 +364,6 @@ def add_station_defaults(cruise_instance: "CruiseInstance") -> int:
             and station.duration_minutes is None
         ):
             # Default mooring deployment/recovery duration: 999 hours (59940 minutes)
-            from cruiseplan.config.values import DEFAULT_MOORING_DURATION_MIN
 
             station.duration_minutes = DEFAULT_MOORING_DURATION_MIN
             defaults_added += 1
@@ -563,15 +567,12 @@ def add_coordinate_displays(
             # For now, we'll add the coordinate display as a "position_string" field
             # This will be used for display purposes in the output
             if coord_format == "ddm":
-                from cruiseplan.utils.coordinates import format_ddm_comment
-
                 position_display = format_ddm_comment(point.latitude, point.longitude)
                 # Set the position string for display (this gets used in YAML output)
                 point.position_string = position_display
                 coord_changes_made += 1
 
             # Always add individual decimal minutes fields for oceanographic use
-            from cruiseplan.utils.coordinates import CoordConverter
 
             point.latitude_decmin = CoordConverter.format_latitude_decmin(
                 point.latitude
@@ -592,7 +593,6 @@ def add_coordinate_displays(
                     and route_point.longitude is not None
                 ):
                     # Add individual decimal minutes fields for route points
-                    from cruiseplan.utils.coordinates import CoordConverter
 
                     route_point.latitude_decmin = CoordConverter.format_latitude_decmin(
                         route_point.latitude
@@ -613,7 +613,6 @@ def add_coordinate_displays(
                     and vertex.longitude is not None
                 ):
                     # Add individual decimal minutes fields for area vertices
-                    from cruiseplan.utils.coordinates import CoordConverter
 
                     vertex.latitude_decmin = CoordConverter.format_latitude_decmin(
                         vertex.latitude

@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import cruiseplan
+from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import BATHY_DOWNLOAD_SOURCES, DEFAULT_BATHY_SOURCE
 
 
@@ -21,8 +22,6 @@ def run(args: argparse.Namespace) -> None:
 
     Delegates all business logic to the cruiseplan.bathymetry() API function.
     """
-    from cruiseplan.cli import handle_cli_errors
-
     with handle_cli_errors("Download", args.verbose):
         result = cruiseplan.bathymetry(
             bathy_source=args.bathy_source,

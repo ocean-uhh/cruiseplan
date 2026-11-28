@@ -9,6 +9,7 @@ MATLAB cruise planning tools and cruise operations documentation.
 import logging
 from datetime import datetime
 
+from cruiseplan.forecast.generator import parse_start_time
 from cruiseplan.utils.coordinates import ddm_parts
 
 logger = logging.getLogger(__name__)
@@ -152,7 +153,6 @@ def format_letsgo_output(
         return "% No activities in forecast window"
 
     # Start time for the header, in UTC like the rows
-    from cruiseplan.forecast.generator import parse_start_time
 
     try:
         start_date_str = parse_start_time(start_time).strftime("%Y/%m/%d %H:%M UTC")

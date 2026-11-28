@@ -16,7 +16,7 @@ from cruiseplan.api.data import bathymetry, pangaea
 class TestBathymetryAPI:
     """Test the bathymetry API function with various parameters."""
 
-    @patch("cruiseplan.data.bathymetry.download_bathymetry")
+    @patch("cruiseplan.api.data.download_bathymetry")
     @patch("pathlib.Path.mkdir")
     @patch("pathlib.Path.stat")
     @patch("pathlib.Path.exists")
@@ -43,7 +43,7 @@ class TestBathymetryAPI:
         assert result.source == "gebco2025"
         assert result.summary["file_size_mb"] == 100.0
 
-    @patch("cruiseplan.data.bathymetry.download_bathymetry")
+    @patch("cruiseplan.api.data.download_bathymetry")
     @patch("pathlib.Path.mkdir")
     @patch("pathlib.Path.stat")
     @patch("pathlib.Path.exists")
@@ -73,7 +73,7 @@ class TestBathymetryAPI:
         assert result.summary["citation_shown"] is True
         assert result.summary["file_size_mb"] == 50.0
 
-    @patch("cruiseplan.data.bathymetry.download_bathymetry")
+    @patch("cruiseplan.api.data.download_bathymetry")
     @patch("pathlib.Path.mkdir")
     def test_bathymetry_no_file_returned(self, mock_mkdir, mock_download):
         """Test bathymetry when download returns None."""
