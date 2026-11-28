@@ -8,7 +8,7 @@ all cruise metadata, global catalog definitions, and schedule organization.
 """
 
 import datetime
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -350,6 +350,13 @@ class CruiseConfig(BaseModel):
         Start hour for daytime operations (0-23).
     day_end_hour : int
         End hour for daytime operations (0-23).
+    time_windows : Optional[dict]
+        When operations of each type may run, by ``operation_type`` (e.g.
+        ``{mooring: day}``): ``day`` is between ``day_start_hour`` and
+        ``day_end_hour``, ``night`` is outside it. The ship waits for the window,
+        and each wait is its own record. Hours are in the schedule's clock, which
+        starts at ``start_time``. A point, line or area's own ``time_window``
+        overrides this.
     start_date : str
         Cruise start date.
     start_time : Optional[str]
@@ -389,6 +396,7 @@ class CruiseConfig(BaseModel):
     # Configuration "daylight" or "dayshift" window for moorings
     day_start_hour: int = DEFAULT_DAY_START_HR  # Default 08:00
     day_end_hour: int = DEFAULT_DAY_END_HR  # Default 20:00
+    time_windows: dict[str, Literal["day", "night", "any"]] | None = None
 
     start_date: str = DEFAULT_START_DATE
     start_time: str | None = "08:00"
@@ -456,6 +464,14 @@ class CruiseConfig(BaseModel):
 
         if self.default_vessel_speed_kt <= 0:
             msg = "Default vessel speed must be positive"
+            raise ValueError(msg)
+
+        if not 0 <= self.day_start_hour < self.day_end_hour <= 23:
+            msg = (
+                f"day_start_hour ({self.day_start_hour}) must be before day_end_hour "
+                f"({self.day_end_hour}), both hours 0-23; a day window that runs "
+                "past midnight is not supported"
+            )
             raise ValueError(msg)
 
         if self.default_distance_between_stations_km <= 0:

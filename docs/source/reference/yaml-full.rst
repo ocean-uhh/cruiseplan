@@ -132,7 +132,24 @@ configurable. Keys written before 0.6.0 without the unit (``duration``,
        transit to the arrival port
    * - ``day_start_hour``, ``day_end_hour``
      - hour (0-23)
-     - Working-day window
+     - Working-day window, used by ``time_windows`` and ``time_window``.
+       ``day_start_hour`` must be before ``day_end_hour``; a window that runs
+       past midnight is not supported
+   * - ``time_windows`` (cruise)
+     - ``{operation_type: day | night | any}``
+     - When operations of each type may run, e.g. ``{mooring: day}``. ``day``
+       means starting at or after ``day_start_hour`` and ending by
+       ``day_end_hour`` on the same day; ``night`` means starting outside that
+       window. An operation that does not fit waits for its window: a
+       "Waiting before" row at its position. An operation longer than the day
+       window starts when the window is open and runs over, with a warning.
+       Hours are in the schedule's clock (it starts at ``start_time``). Keys
+       are not case-sensitive; a key that matches no operation type warns.
+   * - ``time_window`` (point, line, area)
+     - ``day``, ``night`` or ``any``
+     - The window for this operation; overrides ``time_windows``. ``any``
+       exempts it. Stations expanded from a section line keep the line's
+       window.
    * - ``tolerance`` (validate)
      - percent
      - Allowable depth difference between planned and bathymetric depth
@@ -159,6 +176,7 @@ Root-level cruise configuration fields:
    start_time: "08:00"                              # Cruise start time (default: "08:00")
    day_start_hour: 8                                # Start of working day (0-23); default: 8
    day_end_hour: 20                                 # End of working day (0-23); default: 20
+   time_windows: {mooring: day}                     # Moorings only in the working day; default: none
    default_vessel_speed_kt: 10.0                       # Transit speed in knots; default: 10.0
    default_distance_between_stations_km: 15.0          # Station spacing in km; default: 15.0
    turnaround_time_minutes: 30                      # Added to each CTD cast in minutes; default: 30

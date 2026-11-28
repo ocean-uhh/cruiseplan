@@ -45,6 +45,7 @@ from cruiseplan.config.fields import (
     LINE_VERTEX_FIELD,
     LONGITUDE_FIELD,
     POINT_ALLOWED_FIELDS,
+    TIME_WINDOWS_FIELD,
 )
 from cruiseplan.config.yaml_io import save_yaml
 
@@ -64,6 +65,7 @@ CRUISE_PARAMETER_FIELDS = (
     "ctd_ascent_rate_m_s",
     "day_start_hour",
     "day_end_hour",
+    TIME_WINDOWS_FIELD,
 )
 
 # Given start and end of a leg; the cruise has a start_date / start_time too

@@ -178,6 +178,8 @@ def _build_station_attrs(
         attrs["water_depth_m"] = section["max_depth"]
     if section["duration_minutes"] is not None:
         attrs["duration_minutes"] = section["duration_minutes"]
+    if section.get("time_window") is not None:
+        attrs["time_window"] = section["time_window"]
     return attrs
 
 
@@ -234,6 +236,7 @@ def expand_sections(
                     ),
                     "max_depth": getattr(line_def, "max_depth", None),
                     "duration_minutes": getattr(line_def, "duration_minutes", None),
+                    "time_window": getattr(line_def, "time_window", None),
                 }
             )
 
