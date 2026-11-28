@@ -139,45 +139,62 @@ class DurationCalculator:
         float
             Wait time in minutes before operation can begin.
         """
-        if not required_window:
-            return 0.0
-
-        current_dt = arrival_dt
-
-        # Define window boundaries relative to current_dt
-        day_start = current_dt.replace(
-            hour=self.day_start_hour, minute=0, second=0, microsecond=0
-        )
-        day_end = current_dt.replace(
-            hour=self.day_end_hour, minute=0, second=0, microsecond=0
+        return window_wait_minutes(
+            arrival_dt,
+            duration_minutes,
+            required_window,
+            self.day_start_hour,
+            self.day_end_hour,
         )
 
-        is_daytime_arrival = self.day_start_hour <= current_dt.hour < self.day_end_hour
 
-        if required_window == "day":
-            # A: Too Early (Night before)
-            if current_dt.hour < self.day_start_hour:
-                return (day_start - current_dt).total_seconds() / 60.0
+def window_wait_minutes(
+    arrival: datetime,
+    duration_minutes: float,
+    window: str | None,
+    day_start_hour: int,
+    day_end_hour: int,
+) -> float:
+    """
+    Return the minutes to wait at *arrival* so an operation fits its window.
 
-            # B: Too Late (Night after)
-            if current_dt.hour >= self.day_end_hour:
-                next_start = day_start + timedelta(days=1)
-                return (next_start - current_dt).total_seconds() / 60.0
+    A ``day`` operation must start at or after ``day_start_hour`` and end by
+    ``day_end_hour`` on the same day; one that would end later waits for the
+    next day's start. A ``night`` operation waits for ``day_end_hour`` when it
+    arrives during the day. ``any`` or no window never waits. An operation
+    longer than the day window starts at the window's start and is allowed to
+    run over.
 
-            # C: Day Arrival -> Check if finish fits
-            if is_daytime_arrival:
-                finish_time = current_dt + timedelta(minutes=duration_minutes)
-                if finish_time <= day_end:
-                    return 0.0
-                next_start = day_start + timedelta(days=1)
-                return (next_start - current_dt).total_seconds() / 60.0
+    Parameters
+    ----------
+    arrival : datetime
+        When the ship is ready to start the operation.
+    duration_minutes : float
+        Duration of the operation in minutes.
+    window : {"day", "night", "any"} or None
+        Window the operation must run in.
+    day_start_hour, day_end_hour : int
+        Hours (0-23) bounding the day window, in the schedule's clock.
 
-        elif required_window == "night":
-            # Simplified: If at night, start. If at day, wait for night.
-            if not is_daytime_arrival:
-                return 0.0
-
-            # Wait for sunset
-            return (day_end - current_dt).total_seconds() / 60.0
-
+    Returns
+    -------
+    float
+        Minutes to wait (0 when the operation fits as it is).
+    """
+    if window not in ("day", "night"):
         return 0.0
+    day_start = arrival.replace(hour=day_start_hour, minute=0, second=0, microsecond=0)
+    day_end = arrival.replace(hour=day_end_hour, minute=0, second=0, microsecond=0)
+    if window == "night":
+        if day_start <= arrival < day_end:
+            return (day_end - arrival).total_seconds() / 60.0
+        return 0.0
+    if arrival < day_start:
+        return (day_start - arrival).total_seconds() / 60.0
+    longer_than_day = duration_minutes > (day_end - day_start).total_seconds() / 60.0
+    if arrival == day_start and longer_than_day:
+        return 0.0
+    if arrival + timedelta(minutes=duration_minutes) <= day_end:
+        return 0.0
+    next_start = day_start + timedelta(days=1)
+    return (next_start - arrival).total_seconds() / 60.0

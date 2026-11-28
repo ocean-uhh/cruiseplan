@@ -19,7 +19,11 @@ from cruiseplan.config.activities import (
     PointDefinition,
 )
 from cruiseplan.config.cruise_config import ClusterDefinition, CruiseConfig
-from cruiseplan.config.values import DEFAULT_MOORING_DURATION_MIN
+from cruiseplan.config.values import (
+    DEFAULT_DAY_END_HR,
+    DEFAULT_DAY_START_HR,
+    DEFAULT_MOORING_DURATION_MIN,
+)
 from cruiseplan.runtime.operations import (
     AreaOperation,
     BaseOperation,
@@ -27,7 +31,8 @@ from cruiseplan.runtime.operations import (
     NavigationalTransit,
     PointOperation,
 )
-from cruiseplan.timeline.record import ActivityRecord, Timeline, kind_of
+from cruiseplan.timeline.duration import window_wait_minutes
+from cruiseplan.timeline.record import SCIENCE_KINDS, ActivityRecord, Timeline, kind_of
 
 if TYPE_CHECKING:
     from cruiseplan.runtime.cruise import CruiseInstance
@@ -429,6 +434,8 @@ def apply_delays(
     insert_waits: bool = True,
     leg_starts: Mapping[str, datetime] | None = None,
     leg_ends: Mapping[str, datetime] | None = None,
+    time_windows: Mapping[str, str] | None = None,
+    day_hours: tuple[int, int] = (DEFAULT_DAY_START_HR, DEFAULT_DAY_END_HR),
 ) -> Timeline:
     """
     Apply each operation's ``delay_start_minutes``.
@@ -477,6 +484,14 @@ def apply_delays(
         Given start of each leg (``start_date`` / ``start_time``), UTC.
     leg_ends : Mapping of str to datetime, optional
         Given end of each leg (``end_date`` / ``end_time``), UTC.
+    time_windows : Mapping of str to str, optional
+        Window (``day`` or ``night``) by operation label. An operation that
+        would not fit its window waits for it: one ``wait`` record before it,
+        after any wait for its own delay. Not applied with
+        ``insert_waits=False``.
+    day_hours : tuple of int, optional
+        Start and end hour of the day window (the cruise's ``day_start_hour``
+        and ``day_end_hour``).
 
     Returns
     -------
@@ -542,6 +557,20 @@ def apply_delays(
             if insert_waits:
                 out.append(wait)
             start = wait.end_time
+        window = (time_windows or {}).get(record.label)
+        if insert_waits and window and record.kind not in _NOT_OPERATIONS:
+            minutes = window_wait_minutes(start, actual[i], window, *day_hours)
+            if minutes > 0:
+                wait = _wait_record(
+                    record,
+                    start,
+                    minutes,
+                    comment=(
+                        f"{window} window {day_hours[0]:02d}:00-{day_hours[1]:02d}:00"
+                    ),
+                )
+                out.append(wait)
+                start = wait.end_time
         out.append(_with_actual(record, start, actual[i]))
     for leg_start_i, label, minutes in leg_warnings:
         _warn_leg_start(
@@ -851,6 +880,8 @@ class TimelineGenerator:
             first_leg=config_legs[0].name if config_legs else None,
             leg_starts=given["start"],
             leg_ends=given["end"],
+            time_windows=self._time_windows(timeline),
+            day_hours=(self.config.day_start_hour, self.config.day_end_hour),
         )
 
         for name, reason in self._fill_reasons.items():
@@ -864,6 +895,33 @@ class TimelineGenerator:
             logger.warning(summary)
 
         return timeline
+
+    def _time_windows(self, timeline: Timeline) -> dict[str, str]:
+        """
+        Return the window (``day`` or ``night``) of each windowed operation by label.
+
+        An operation's own ``time_window`` wins; otherwise the cruise's
+        ``time_windows`` by operation type (case-insensitive). ``any`` and no
+        window are left out.
+        """
+        by_type = {
+            str(k).lower(): v for k, v in (self.config.time_windows or {}).items()
+        }
+        own = {}
+        for catalog in (self.config.points, self.config.lines, self.config.areas):
+            for definition in catalog or []:
+                if getattr(definition, "time_window", None):
+                    own[definition.name] = definition.time_window
+        windows = {}
+        for record in timeline:
+            if record.kind not in SCIENCE_KINDS:
+                continue
+            window = own.get(record.label)
+            if window is None and record.op_type:
+                window = by_type.get(str(record.op_type).lower())
+            if window in ("day", "night"):
+                windows[record.label] = window
+        return windows
 
     def _create_runtime_legs(self) -> list["Leg"]:
         """Create runtime legs from config."""

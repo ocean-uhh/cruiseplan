@@ -8,7 +8,7 @@ all cruise metadata, global catalog definitions, and schedule organization.
 """
 
 import datetime
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -350,6 +350,13 @@ class CruiseConfig(BaseModel):
         Start hour for daytime operations (0-23).
     day_end_hour : int
         End hour for daytime operations (0-23).
+    time_windows : Optional[dict]
+        When operations of each type may run, by ``operation_type`` (e.g.
+        ``{mooring: day}``): ``day`` is between ``day_start_hour`` and
+        ``day_end_hour``, ``night`` is outside it. The ship waits for the window,
+        and each wait is its own record. Hours are in the schedule's clock, which
+        starts at ``start_time``. A point, line or area's own ``time_window``
+        overrides this.
     start_date : str
         Cruise start date.
     start_time : Optional[str]
@@ -389,6 +396,7 @@ class CruiseConfig(BaseModel):
     # Configuration "daylight" or "dayshift" window for moorings
     day_start_hour: int = DEFAULT_DAY_START_HR  # Default 08:00
     day_end_hour: int = DEFAULT_DAY_END_HR  # Default 20:00
+    time_windows: dict[str, Literal["day", "night", "any"]] | None = None
 
     start_date: str = DEFAULT_START_DATE
     start_time: str | None = "08:00"

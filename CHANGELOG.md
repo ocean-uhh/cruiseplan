@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Time windows: `time_windows: {mooring: day}` (by operation type) and `time_window: day | night | any` on a point, line or area; an operation outside its window waits for it, as a "Waiting before" row.
+
 ## [0.6.0] - 2026-11-28
 
 ### Breaking changes

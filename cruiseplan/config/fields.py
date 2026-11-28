@@ -36,6 +36,8 @@ DEPARTURE_PORT_FIELD = "departure_port"
 ARRIVAL_PORT_FIELD = "arrival_port"
 REVERSIBLE_FIELD = "reversible"
 DELAY_START_FIELD = "delay_start_minutes"
+TIME_WINDOW_FIELD = "time_window"
+TIME_WINDOWS_FIELD = "time_windows"
 BUFFER_TIME_FIELD = "buffer_time_minutes"
 HISTORY_FIELD = "history"
 LEGS_FIELD = "legs"
@@ -97,6 +99,7 @@ YAML_FIELD_ORDER = [
     ("end_date", "end_date"),
     ("end_time", "end_time"),
     (DELAY_START_FIELD, "delay_start_minutes"),
+    (TIME_WINDOW_FIELD, "time_window"),
     (BUFFER_TIME_FIELD, "buffer_time_minutes"),
     # Geographic fields
     (LATITUDE_FIELD, "latitude"),
@@ -134,6 +137,7 @@ POINT_ALLOWED_FIELDS = {
     "operation_depth_m",
     "duration_minutes",
     "delay_start_minutes",
+    "time_window",
     "history",
     "transit_minutes",
 }
@@ -152,6 +156,7 @@ LINE_ALLOWED_FIELDS = {
     "reversible",
     "history",
     "delay_start_minutes",
+    "time_window",
     "transit_minutes",
 }
 
@@ -165,6 +170,7 @@ AREA_ALLOWED_FIELDS = {
     "corners",
     "history",
     "delay_start_minutes",
+    "time_window",
     "transit_minutes",
 }
 
@@ -219,6 +225,8 @@ __all__ = [
     "CRUISE_NAME_FIELD",
     "DEFAULT_VESSEL_SPEED_FIELD",
     "DELAY_START_FIELD",
+    "TIME_WINDOW_FIELD",
+    "TIME_WINDOWS_FIELD",
     "DEPARTURE_PORT_FIELD",
     "DESCRIPTION_FIELD",
     "DURATION_FIELD",

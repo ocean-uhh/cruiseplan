@@ -14,7 +14,7 @@ Example flow: YAML → PointDefinition (this module) → PointOperation (runtime
 Also includes base geographic models used throughout the validation system.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -198,6 +198,10 @@ class PointDefinition(FlexibleLocationModel):
     transit_minutes : Optional[float]
         Actual duration of the transit into this operation in minutes,
         replacing distance / speed (e.g. a faster or slower passage).
+    time_window : Optional[str]
+        When the operation may run: ``day`` (between the cruise's ``day_start_hour``
+        and ``day_end_hour``), ``night`` or ``any``. Overrides the cruise-level
+        ``time_windows`` for this operation type. The ship waits for the window.
     comment : Optional[str]
         Human-readable comment or description.
     equipment : Optional[str]
@@ -227,6 +231,9 @@ class PointDefinition(FlexibleLocationModel):
     delay_start_minutes: float | None = None  # wait before the operation begins
     transit_minutes: float | None = Field(
         None, ge=0, description="Actual minutes of the transit into this point"
+    )
+    time_window: Literal["day", "night", "any"] | None = Field(
+        None, description="When the operation may run: day, night or any"
     )
     comment: str | None = None
     equipment: str | None = None
@@ -310,6 +317,10 @@ class LineDefinition(BaseModel):
         Speed for this transect in knots.
     transit_minutes : Optional[float]
         Actual duration of the transit into this line in minutes.
+    time_window : Optional[str]
+        When the operation may run: ``day`` (between the cruise's ``day_start_hour``
+        and ``day_end_hour``), ``night`` or ``any``. Overrides the cruise-level
+        ``time_windows`` for this operation type. The ship waits for the window.
     operation_type : Optional[LineOperationTypeEnum]
         Type of operation for scientific transects.
     action : Optional[ActionEnum]
@@ -326,6 +337,9 @@ class LineDefinition(BaseModel):
     distance_between_stations_km: float | None = None
     transit_minutes: float | None = Field(
         None, ge=0, description="Actual minutes of the transit into this line"
+    )
+    time_window: Literal["day", "night", "any"] | None = Field(
+        None, description="When the operation may run: day, night or any"
     )
     max_depth: float | None = None  # Override default depth for CTD sections
 
@@ -391,6 +405,10 @@ class AreaDefinition(BaseModel):
         Duration for the area operation in minutes.
     transit_minutes : Optional[float]
         Actual duration of the transit into this area in minutes.
+    time_window : Optional[str]
+        When the operation may run: ``day`` (between the cruise's ``day_start_hour``
+        and ``day_end_hour``), ``night`` or ``any``. Overrides the cruise-level
+        ``time_windows`` for this operation type. The ship waits for the window.
     """
 
     name: str
@@ -401,6 +419,9 @@ class AreaDefinition(BaseModel):
     duration_minutes: float | None = None
     transit_minutes: float | None = Field(
         None, ge=0, description="Actual minutes of the transit into this area"
+    )
+    time_window: Literal["day", "night", "any"] | None = Field(
+        None, description="When the operation may run: day, night or any"
     )
 
     @field_validator("duration_minutes")

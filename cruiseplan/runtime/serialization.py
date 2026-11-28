@@ -64,6 +64,7 @@ CRUISE_PARAMETER_FIELDS = (
     "ctd_ascent_rate_m_s",
     "day_start_hour",
     "day_end_hour",
+    "time_windows",
 )
 
 # Given start and end of a leg; the cruise has a start_date / start_time too
