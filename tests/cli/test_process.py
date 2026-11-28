@@ -22,7 +22,7 @@ class TestProcessThinCLI:
     def test_minimal_process_command(self):
         """Test minimal process command with required arguments."""
         args = argparse.Namespace(
-            config_file=Path("test.yaml"),
+            config_path=Path("test.yaml"),
             output_dir="data",
             output=None,
             bathy_source="etopo2022",
@@ -70,7 +70,7 @@ class TestProcessThinCLI:
 
             # Verify API was called with correct arguments
             mock_process.assert_called_once_with(
-                config_file=Path("test.yaml"),
+                config_path=Path("test.yaml"),
                 output_dir="data",
                 output=None,
                 bathy_source="etopo2022",
@@ -100,7 +100,7 @@ class TestProcessThinCLI:
     def test_process_with_custom_options(self):
         """Test process command with custom options."""
         args = argparse.Namespace(
-            config_file=Path("custom.yaml"),
+            config_path=Path("custom.yaml"),
             output_dir="/custom/output",
             output="custom_cruise",
             bathy_source="gebco2025",
@@ -139,7 +139,7 @@ class TestProcessThinCLI:
             run(args)
 
             mock_process.assert_called_once_with(
-                config_file=Path("custom.yaml"),
+                config_path=Path("custom.yaml"),
                 output_dir="/custom/output",
                 output="custom_cruise",
                 bathy_source="gebco2025",
@@ -169,7 +169,7 @@ class TestProcessThinCLI:
     def test_process_failure(self):
         """Test process command when processing fails."""
         args = argparse.Namespace(
-            config_file=Path("invalid.yaml"), output_dir="data", verbose=False
+            config_path=Path("invalid.yaml"), output_dir="data", verbose=False
         )
 
         with patch("cruiseplan.process") as mock_process:
@@ -184,110 +184,11 @@ class TestProcessThinCLI:
 
             assert exc_info.value.code == 1
 
-    def test_process_validation_error_handling(self):
-        """Test handling of ValidationError from API."""
-        args = argparse.Namespace(
-            config_file=Path("invalid.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.process") as mock_process:
-            mock_process.side_effect = cruiseplan.ValidationError(
-                "Invalid YAML configuration: syntax error"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_process_file_error_handling(self):
-        """Test handling of FileError from API."""
-        args = argparse.Namespace(
-            config_file=Path("missing.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.process") as mock_process:
-            mock_process.side_effect = cruiseplan.FileError(
-                "Configuration file not found"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_process_bathymetry_error_handling(self):
-        """Test handling of BathymetryError from API."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"),
-            output_dir="data",
-            bathy_source="invalid_source",
-            verbose=False,
-        )
-
-        with patch("cruiseplan.process") as mock_process:
-            mock_process.side_effect = cruiseplan.BathymetryError(
-                "Bathymetry data not found"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_process_keyboard_interrupt_handling(self):
-        """Test graceful handling of keyboard interrupt."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.process") as mock_process:
-            mock_process.side_effect = KeyboardInterrupt()
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_process_runtime_error_handling(self):
-        """Test handling of RuntimeError from API."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.process") as mock_process:
-            mock_process.side_effect = RuntimeError("Processing failed unexpectedly")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_process_unexpected_error_with_verbose(self):
-        """Test handling of unexpected errors with verbose traceback."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=True
-        )
-
-        with (
-            patch("cruiseplan.process") as mock_process,
-            patch("traceback.print_exc") as mock_traceback,
-        ):
-            # Use an exception type that will fall through to general handler
-            mock_process.side_effect = ValueError("Unexpected error")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            # Should print traceback when verbose=True
-            mock_traceback.assert_called_once()
-            assert exc_info.value.code == 1
-
     def test_default_argument_handling(self):
         """Test that missing arguments get proper defaults."""
         # Minimal args - missing optional attributes
         args = argparse.Namespace(
-            config_file=Path("test.yaml")
+            config_path=Path("test.yaml")
             # Missing: output_dir, bathy_source, add_depths, etc.
         )
 
@@ -302,7 +203,7 @@ class TestProcessThinCLI:
 
             # Should use defaults for missing arguments
             mock_process.assert_called_once_with(
-                config_file=Path("test.yaml"),
+                config_path=Path("test.yaml"),
                 output_dir="data",  # default
                 output=None,  # default
                 bathy_source="gebco2025",  # default

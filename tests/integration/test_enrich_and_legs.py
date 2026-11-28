@@ -33,7 +33,7 @@ def test_enrich_keeps_port_timezone(tmp_path):
         logging.disable(logging.WARNING)
         try:
             result = cruiseplan.enrich(
-                config_file=config,
+                config_path=config,
                 output_dir=str(tmp_path / "out"),
                 add_depths=False,
                 add_coords=False,

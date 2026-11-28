@@ -29,7 +29,7 @@ def schedule_nc(tmp_path_factory):
         logging.disable(logging.WARNING)
         try:
             files = cruiseplan.schedule(
-                config_file=PYCNMIX, output_dir=str(out), format="netcdf"
+                config_path=PYCNMIX, output_dir=str(out), format="netcdf"
             ).files_created
         finally:
             logging.disable(logging.NOTSET)

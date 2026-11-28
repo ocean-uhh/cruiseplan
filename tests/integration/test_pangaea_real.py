@@ -418,7 +418,7 @@ def test_api_pangaea_error_handling_integration(tmp_path):
 
     # Test invalid latitude bounds
     with pytest.raises(
-        cruiseplan.ValidationError, match="Invalid latitude/longitude bounds"
+        cruiseplan.ConfigError, match="Invalid latitude/longitude bounds"
     ):
         cruiseplan.pangaea(
             query_terms="CTD",

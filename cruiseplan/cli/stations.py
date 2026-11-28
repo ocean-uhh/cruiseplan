@@ -7,7 +7,6 @@ This follows the established pattern used by process.py, validate.py, map.py, an
 
 import argparse
 import logging
-import sys
 from pathlib import Path
 
 from cruiseplan.api.stations_api import stations
@@ -32,45 +31,30 @@ def run(args: argparse.Namespace) -> None:
     args : argparse.Namespace
         Parsed command line arguments
     """
-    try:
-        lat_bounds = tuple(args.lat) if args.lat else None
-        lon_bounds = tuple(args.lon) if args.lon else None
+    lat_bounds = tuple(args.lat) if args.lat else None
+    lon_bounds = tuple(args.lon) if args.lon else None
 
-        result = stations(
-            lat_bounds=lat_bounds,
-            lon_bounds=lon_bounds,
-            output_dir=str(args.output_dir),
-            output=getattr(args, "output", None),
-            config_file=(
-                str(getattr(args, "config_file", None))
-                if getattr(args, "config_file", None)
-                else None
-            ),
-            pangaea_file=str(args.pangaea_file) if args.pangaea_file else None,
-            bathy_source=getattr(args, "bathy_source", "gebco2025"),
-            bathy_dir=str(getattr(args, "bathy_dir", "data/bathymetry")),
-            bathy_contours=getattr(args, "bathy_contours", None),
-            bathy_stride=getattr(args, "bathy_stride", 10),
-            max_depth=getattr(args, "max_depth", None),
-            overwrite=getattr(args, "overwrite", False),
-            verbose=getattr(args, "verbose", False),
-        )
+    result = stations(
+        lat_bounds=lat_bounds,
+        lon_bounds=lon_bounds,
+        output_dir=str(args.output_dir),
+        output=getattr(args, "output", None),
+        config_path=(
+            str(getattr(args, "config_path", None))
+            if getattr(args, "config_path", None)
+            else None
+        ),
+        pangaea_file=str(args.pangaea_file) if args.pangaea_file else None,
+        bathy_source=getattr(args, "bathy_source", "gebco2025"),
+        bathy_dir=str(getattr(args, "bathy_dir", "data/bathymetry")),
+        bathy_contours=getattr(args, "bathy_contours", None),
+        bathy_stride=getattr(args, "bathy_stride", 10),
+        max_depth=getattr(args, "max_depth", None),
+        overwrite=getattr(args, "overwrite", False),
+        verbose=getattr(args, "verbose", False),
+    )
 
-        logger.info(str(result))
-
-    except (ImportError, ValueError, FileNotFoundError, RuntimeError) as e:
-        error_msg = f"ERROR: Interactive station placement failed: {e}\nSuggestions:\n"
-        error_msg += "  • Check coordinate bounds are valid\n"
-        error_msg += "  • Verify PANGAEA file format if provided\n"
-        error_msg += "  • Ensure matplotlib is installed\n"
-        error_msg += "  • Check bathymetry data availability\n"
-        error_msg += "  • Run with --verbose for more details"
-        logger.exception(error_msg)
-        sys.exit(1)
-
-    except KeyboardInterrupt:
-        logger.info("\n\nOperation cancelled by user.")
-        sys.exit(1)
+    logger.info(str(result))
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -79,10 +63,10 @@ def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentPar
         "stations", help="Interactive station placement with PANGAEA background"
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
         nargs="?",
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="Existing YAML cruise configuration file to load and edit (optional)",
     )
     p.add_argument(

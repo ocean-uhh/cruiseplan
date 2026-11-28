@@ -71,7 +71,7 @@ Enrich
     import cruiseplan
 
     result = cruiseplan.enrich(
-        config_file="cruise.yaml",
+        config_path="cruise.yaml",
         add_depths=True,
         add_coords=True,
         expand_sections=True,
@@ -99,7 +99,7 @@ Process
     import cruiseplan
 
     result = cruiseplan.process(
-        config_file="cruise.yaml",
+        config_path="cruise.yaml",
         output_dir="data",
         add_depths=True,
         add_coords=True,
@@ -115,7 +115,7 @@ Schedule
     import cruiseplan
 
     result = cruiseplan.schedule(
-        config_file="cruise_enriched.yaml",
+        config_path="cruise_enriched.yaml",
         output_dir="data",
     )
     print(f"Timeline entries: {len(result.timeline)}")
@@ -129,7 +129,7 @@ Run (process + schedule)
     import cruiseplan
 
     process_result, schedule_result = cruiseplan.run(
-        config_file="cruise.yaml",
+        config_path="cruise.yaml",
         output_dir="data",
         bathy_source="gebco2025",
         include_eez=True,
@@ -143,7 +143,7 @@ Map
     import cruiseplan
 
     result = cruiseplan.map(
-        config_file="cruise.yaml",
+        config_path="cruise.yaml",
         output_dir="data",
         figsize=[14, 10],
         include_eez=True,
@@ -243,19 +243,16 @@ Error Handling
 
 .. code-block:: python
 
-    from cruiseplan.config.exceptions import ValidationError, FileError
-    from cruiseplan.runtime.cruise import CruiseInstance
+    import cruiseplan
 
     try:
-        cruise = CruiseInstance("cruise_config.yaml")
+        cruiseplan.schedule(config_path="cruise_config.yaml")
 
-    except ValidationError as e:
+    except cruiseplan.ConfigError as e:
         print(f"Configuration error: {e}")
 
-    except FileError as e:
-        print(f"File error: {e}")
-
-    except Exception as e:
-        print(f"Unexpected error: {e}")
+    except cruiseplan.CruisePlanError as e:
+        # Every other problem with the input: files, bathymetry
+        print(f"Error: {e}")
 
 For complete API documentation, see :doc:`../api/modules`.

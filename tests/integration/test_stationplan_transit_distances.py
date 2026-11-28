@@ -8,8 +8,7 @@ and displayed as "+XX nm" transit distances in the stationplan TeX format.
 import tempfile
 from pathlib import Path
 
-from cruiseplan.api.config import OutputConfig, ScheduleConfig
-from cruiseplan.api.schedule_cruise import schedule_with_config
+import cruiseplan
 from cruiseplan.api.stationplan_api import stationplan_tex
 
 
@@ -32,11 +31,8 @@ class TestStationplanTransitDistances:
             temp_path = Path(temp_dir)
 
             # Step 1: Generate schedule from the test fixture
-            schedule_config = ScheduleConfig(
-                output=OutputConfig(directory=str(temp_path), format="netcdf")
-            )
-            schedule_result = schedule_with_config(
-                config_file=fixture_path, config=schedule_config
+            schedule_result = cruiseplan.schedule(
+                config_path=fixture_path, output_dir=str(temp_path), format="netcdf"
             )
 
             # Verify schedule generation succeeded
@@ -105,9 +101,8 @@ class TestStationplanTransitDistances:
             Path(__file__).parent.parent / "fixtures" / "test_transit_distance.yaml"
         )
 
-        schedule_config = ScheduleConfig(output=OutputConfig(directory=str(tmp_path)))
-        schedule_result = schedule_with_config(
-            config_file=fixture_path, config=schedule_config
+        schedule_result = cruiseplan.schedule(
+            config_path=fixture_path, output_dir=str(tmp_path)
         )
 
         assert bool(schedule_result), (

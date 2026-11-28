@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -28,63 +27,62 @@ def run(args: argparse.Namespace) -> None:
     Delegates all business logic to the cruiseplan.schedule() API function.
     """
     verbose = getattr(args, "verbose", False)
-    with handle_cli_errors("schedule", verbose):
-        derive_netcdf = getattr(args, "derive_netcdf", False)
-        format_list = getattr(args, "format", None)
-        format_str = ",".join(format_list) if format_list else "all"
-        if derive_netcdf and format_list and "netcdf" not in format_list:
-            print(
-                "WARNING: --derive-netcdf requires netcdf output format",
-                file=sys.stderr,
-            )
-            print(
-                "  Either add 'netcdf' to --format (e.g., --format netcdf html)"
-                " or omit --format to generate all formats.",
-                file=sys.stderr,
-            )
-            print("  Ignoring --derive-netcdf flag.", file=sys.stderr)
-            derive_netcdf = False
-
-        result = cruiseplan.schedule(
-            config_file=args.config_file,
-            output_dir=str(getattr(args, "output_dir", "data")),
-            output=getattr(args, "output", None),
-            format=format_str,
-            leg=getattr(args, "leg", None),
-            derive_netcdf=derive_netcdf,
-            bathy_source=getattr(args, "bathy_source", "gebco2025"),
-            bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
-            bathy_stride=getattr(args, "bathy_stride", 10),
-            bathy_contours=getattr(args, "bathy_contours", None),
-            lat_bounds=getattr(args, "lat", None),
-            lon_bounds=getattr(args, "lon", None),
-            figsize=getattr(args, "figsize", None),
-            no_ports=getattr(args, "no_ports", False),
-            no_title=getattr(args, "no_title", False),
-            no_labels=getattr(args, "no_labels", False),
-            no_legend=getattr(args, "no_legend", False),
-            verbose=verbose,
-            max_depth=getattr(args, "max_depth", None),
-            include_eez=getattr(args, "eez", False),
+    derive_netcdf = getattr(args, "derive_netcdf", False)
+    format_list = getattr(args, "format", None)
+    format_str = ",".join(format_list) if format_list else "all"
+    if derive_netcdf and format_list and "netcdf" not in format_list:
+        print(
+            "WARNING: --derive-netcdf requires netcdf output format",
+            file=sys.stderr,
         )
+        print(
+            "  Either add 'netcdf' to --format (e.g., --format netcdf html)"
+            " or omit --format to generate all formats.",
+            file=sys.stderr,
+        )
+        print("  Ignoring --derive-netcdf flag.", file=sys.stderr)
+        derive_netcdf = False
 
-        print("")
-        print("=" * 50)
-        print("Schedule Generation Results")
-        print("=" * 50)
+    result = cruiseplan.schedule(
+        config_path=args.config_path,
+        output_dir=str(getattr(args, "output_dir", "data")),
+        output=getattr(args, "output", None),
+        format=format_str,
+        leg=getattr(args, "leg", None),
+        derive_netcdf=derive_netcdf,
+        bathy_source=getattr(args, "bathy_source", "gebco2025"),
+        bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
+        bathy_stride=getattr(args, "bathy_stride", 10),
+        bathy_contours=getattr(args, "bathy_contours", None),
+        lat_bounds=getattr(args, "lat", None),
+        lon_bounds=getattr(args, "lon", None),
+        figsize=getattr(args, "figsize", None),
+        no_ports=getattr(args, "no_ports", False),
+        no_title=getattr(args, "no_title", False),
+        no_labels=getattr(args, "no_labels", False),
+        no_legend=getattr(args, "no_legend", False),
+        verbose=verbose,
+        max_depth=getattr(args, "max_depth", None),
+        include_eez=getattr(args, "eez", False),
+    )
 
-        if result.timeline:
-            print(result)
-            print("Generated files:")
-            for file_path in result.files_created:
-                print(f"  • {file_path}")
+    print("")
+    print("=" * 50)
+    print("Schedule Generation Results")
+    print("=" * 50)
 
-            total_duration_hours = timeline_minutes(result.timeline) / 60.0
-            print(f"Total timeline duration: {total_duration_hours:.1f} hours")
-            print(f"Timeline activities: {len(result.timeline)}")
-        else:
-            print("Schedule generation failed")
-            sys.exit(1)
+    if result.timeline:
+        print(result)
+        print("Generated files:")
+        for file_path in result.files_created:
+            print(f"  • {file_path}")
+
+        total_duration_hours = timeline_minutes(result.timeline) / 60.0
+        print(f"Total timeline duration: {total_duration_hours:.1f} hours")
+        print(f"Timeline activities: {len(result.timeline)}")
+    else:
+        print("Schedule generation failed")
+        sys.exit(1)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -93,9 +91,9 @@ def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentPar
         "schedule", help="Generate cruise schedule from YAML configuration"
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="YAML cruise configuration file",
     )
     p.add_argument("--leg", help="Process specific leg only")

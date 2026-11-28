@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -37,47 +36,44 @@ def run(args: argparse.Namespace) -> None:
     Delegates all business logic to the cruiseplan.run() API function.
     """
     verbose = getattr(args, "verbose", False)
-    with handle_cli_errors("run", verbose):
-        config_file = args.config_file
-        print(f"\nProcessing {config_file}")
+    config_path = args.config_path
+    print(f"\nProcessing {config_path}")
 
-        process_result, schedule_result = cruiseplan.run(
-            config_file=config_file,
-            output_dir=str(getattr(args, "output_dir", "data")),
-            leg=getattr(args, "leg", None),
-            bathy_source=getattr(args, "bathy_source", DEFAULT_BATHY_SOURCE),
-            bathy_dir=getattr(args, "bathy_dir", DEFAULT_BATHY_DIR),
-            bathy_stride=getattr(args, "bathy_stride", 10),
-            bathy_contours=getattr(args, "bathy_contours", None),
-            lat_bounds=getattr(args, "lat", None),
-            lon_bounds=getattr(args, "lon", None),
-            figsize=getattr(args, "figsize", None),
-            no_ports=getattr(args, "no_ports", False),
-            no_title=getattr(args, "no_title", False),
-            no_labels=getattr(args, "no_labels", False),
-            no_legend=getattr(args, "no_legend", False),
-            verbose=verbose,
-            max_depth=getattr(args, "max_depth", None),
-            include_eez=getattr(args, "eez", False),
-        )
+    process_result, schedule_result = cruiseplan.run(
+        config_path=config_path,
+        output_dir=str(getattr(args, "output_dir", "data")),
+        leg=getattr(args, "leg", None),
+        bathy_source=getattr(args, "bathy_source", DEFAULT_BATHY_SOURCE),
+        bathy_dir=getattr(args, "bathy_dir", DEFAULT_BATHY_DIR),
+        bathy_stride=getattr(args, "bathy_stride", 10),
+        bathy_contours=getattr(args, "bathy_contours", None),
+        lat_bounds=getattr(args, "lat", None),
+        lon_bounds=getattr(args, "lon", None),
+        figsize=getattr(args, "figsize", None),
+        no_ports=getattr(args, "no_ports", False),
+        no_title=getattr(args, "no_title", False),
+        no_labels=getattr(args, "no_labels", False),
+        no_legend=getattr(args, "no_legend", False),
+        verbose=verbose,
+        max_depth=getattr(args, "max_depth", None),
+        include_eez=getattr(args, "eez", False),
+    )
 
-        if process_result.config is None:
-            print("ERROR: Process step failed")
-            sys.exit(1)
+    if process_result.config is None:
+        print("ERROR: Process step failed")
+        sys.exit(1)
 
-        _print_file_list(
-            "Step 1/2  Enrich · validate · map", process_result.files_created
-        )
+    _print_file_list("Step 1/2  Enrich · validate · map", process_result.files_created)
 
-        if schedule_result.timeline is None:
-            print("\nERROR: Schedule step failed")
-            sys.exit(1)
+    if schedule_result.timeline is None:
+        print("\nERROR: Schedule step failed")
+        sys.exit(1)
 
-        _print_file_list("Step 2/2  Schedule", schedule_result.files_created)
+    _print_file_list("Step 2/2  Schedule", schedule_result.files_created)
 
-        total = len(process_result.files_created) + len(schedule_result.files_created)
-        output_dir = getattr(args, "output_dir", "data")
-        print(f"\nRun complete — {total} files in {output_dir}/")
+    total = len(process_result.files_created) + len(schedule_result.files_created)
+    output_dir = getattr(args, "output_dir", "data")
+    print(f"\nRun complete — {total} files in {output_dir}/")
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -100,9 +96,9 @@ Examples:
         """,
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="YAML cruise configuration file",
     )
     p.add_argument(

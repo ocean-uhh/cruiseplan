@@ -12,12 +12,20 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- One base class for errors about the user's input, `cruiseplan.CruisePlanError`; error classes in `cruiseplan.exceptions` (#TBD).
+- Every CLI command reports an error as one line on stderr with exit status 1 (#TBD).
 - `OperationFactory` moved to `cruiseplan.runtime.operations`; it is still importable from `cruiseplan.timeline.scheduler`.
 - Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
 - The cruiseplan version in outputs and `cruiseplan --version` comes from the installed package metadata.
 
+### Deprecated
+
+- The verbs' `config_file=` is `config_path=`, and options are keyword-only; the old keyword and options by position warn until 0.8.0 (#TBD).
+- `cruiseplan.ValidationError` → `cruiseplan.ConfigError`, `cruiseplan.config.exceptions.*` → `cruiseplan.exceptions.*`, `runtime.organizational.ReferenceError` → `UnresolvedReferenceError`; removed in 0.8.0 (#TBD).
+
 ### Removed
 
+- `bathymetry_with_config`, `enrich_with_config`, `map_with_config`, `pangaea_with_config`, `process_with_config`, `schedule_with_config`, `stations_with_config`, `validate_with_config` and their option classes (`cruiseplan.api.config`); use the keyword verbs (#TBD).
 - `cruiseplan.timeline.scheduler.generate_cruise_schedule`: unused, and its `validate_depths=True` path imported a module that does not exist; use `cruiseplan.schedule`.
 - `cruiseplan.data.eez_boundaries.get_cruise_area_bbox`: unused.
 

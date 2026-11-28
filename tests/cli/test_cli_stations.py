@@ -63,7 +63,7 @@ def test_main_success_with_pangaea(mock_args, mock_external_deps):
         lon_bounds=(-30.0, -20.0),
         output_dir=str(mock_args.output_dir),
         output=None,
-        config_file=None,
+        config_path=None,
         pangaea_file=str(mock_args.pangaea_file),
         bathy_source="gebco2025",
         bathy_dir="data/bathymetry",  # Default value used by API
@@ -97,7 +97,7 @@ def test_main_uses_default_bounds_if_not_provided(mock_args, mock_external_deps)
 
 def test_main_handles_missing_pangaea_file(mock_args, mock_external_deps):
     """Tests that CLI passes file path to API (API handles file validation and errors)."""
-    MockStationsAPI, MockExit = mock_external_deps
+    MockStationsAPI, _ = mock_external_deps
 
     # Simulate non-existent file path
     mock_args.pangaea_file = Path("non_existent_path.pkl")
@@ -105,15 +105,13 @@ def test_main_handles_missing_pangaea_file(mock_args, mock_external_deps):
     # Configure API to raise FileNotFoundError to simulate file validation failure
     MockStationsAPI.side_effect = FileNotFoundError("PANGAEA file not found")
 
-    run(mock_args)
+    # The error reaches the CLI's one handler (cruiseplan.cli._common)
+    with pytest.raises(FileNotFoundError):
+        run(mock_args)
 
-    # CLI should call API and handle API's FileNotFoundError by exiting
     MockStationsAPI.assert_called_once()
     call_args = MockStationsAPI.call_args[1]
     assert call_args["pangaea_file"] == "non_existent_path.pkl"
-
-    # Should exit with error code 1 due to the FileNotFoundError
-    MockExit.assert_called_once_with(1)
 
 
 @pytest.mark.skip(reason="Import error testing is complex with dynamic imports")

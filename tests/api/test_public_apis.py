@@ -77,7 +77,7 @@ class TestValidateAPI:
         mock_validate.return_value = (True, [], [])
 
         result = cruiseplan.validate(
-            config_file="custom.yaml",
+            config_path="custom.yaml",
             check_depths=True,
             tolerance=15.0,
             bathy_source="gebco2025",
@@ -180,7 +180,7 @@ class TestEnrichAPI:
         ):
             mock_stat.return_value.st_size = 100  # Non-empty file
             result = cruiseplan.enrich(
-                config_file="custom.yaml",
+                config_path="custom.yaml",
                 output_dir="/custom/path",
                 output="custom_name",
             )

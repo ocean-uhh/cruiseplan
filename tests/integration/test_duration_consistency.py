@@ -76,9 +76,9 @@ legs:
       - "STN_002"
       - "MOORING_001"
 """
-        config_file = tmp_path / "test_cruise.yaml"
-        config_file.write_text(config_content)
-        return config_file
+        config_path = tmp_path / "test_cruise.yaml"
+        config_path.write_text(config_content)
+        return config_path
 
     @pytest.fixture
     def cruise(self, sample_cruise_config):

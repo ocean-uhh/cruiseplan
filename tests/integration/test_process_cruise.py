@@ -53,14 +53,14 @@ class TestProcessIntegration:
             temp_path = Path(temp_dir)
 
             # Save config file
-            config_file = temp_path / "test_cruise.yaml"
+            config_path = temp_path / "test_cruise.yaml"
             from cruiseplan.config.yaml_io import save_yaml
 
-            save_yaml(cruise_config, config_file)
+            save_yaml(cruise_config, config_path)
 
             # Test process() with map generation (this is what was failing)
             result = cruiseplan.process(
-                config_file=config_file,
+                config_path=config_path,
                 output_dir=str(temp_path),
                 output="test_process",
                 format="png",  # This triggers map generation
@@ -93,14 +93,14 @@ class TestProcessIntegration:
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)
 
-            config_file = temp_path / "test_cruise.yaml"
+            config_path = temp_path / "test_cruise.yaml"
             from cruiseplan.config.yaml_io import save_yaml
 
-            save_yaml(cruise_config, config_file)
+            save_yaml(cruise_config, config_path)
 
             # Test process() without map generation
             result = cruiseplan.process(
-                config_file=config_file,
+                config_path=config_path,
                 output_dir=str(temp_path),
                 format=None,  # No map generation
                 depth_check=False,

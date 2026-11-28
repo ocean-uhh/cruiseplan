@@ -29,7 +29,7 @@ def _schedule(path: Path):
         warnings.simplefilter("ignore")
         logging.disable(logging.WARNING)
         try:
-            return cruiseplan.schedule(config_file=path, format=None).timeline
+            return cruiseplan.schedule(config_path=path, format=None).timeline
         finally:
             logging.disable(logging.NOTSET)
 

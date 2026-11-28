@@ -1105,7 +1105,7 @@ def generate_latex_tables(
     # Use provided base_name or generate one if not provided
     if base_name is None:
         _, base_name = setup_output_paths(
-            config_file="dummy", output_dir=str(output_dir), output=None
+            config_path="dummy", output_dir=str(output_dir), output=None
         )
         # Override with actual cruise name if available
         if hasattr(config, "cruise_name") and config.cruise_name:

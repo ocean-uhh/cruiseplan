@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import cruiseplan
 from cruiseplan.cli.schedule import run as schedule_run
 
 
@@ -21,7 +22,7 @@ class TestOutputGenerationValidation:
     def create_schedule_args(self, config_path, output_dir, format_type):
         """Create argparse.Namespace object for schedule command."""
         args = argparse.Namespace()
-        args.config_file = Path(config_path)
+        args.config_path = Path(config_path)
         args.output_dir = Path(output_dir)
         args.format = [f.strip() for f in format_type.split(",")]
         args.leg = None
@@ -164,17 +165,12 @@ cruise_name: "Broken Test"
             with tempfile.TemporaryDirectory() as temp_dir:
                 output_path = Path(temp_dir)
 
-                # This should fail and exit with non-zero code
-                with pytest.raises(SystemExit) as exc_info:
-                    args = self.create_schedule_args(
-                        broken_config, str(output_path), "latex"
-                    )
-                    schedule_run(args)
-
-                # Verify it failed (non-zero exit code)
-                assert exc_info.value.code != 0, (
-                    "Expected generation to fail with broken config"
+                # A configuration without legs is a configuration error
+                args = self.create_schedule_args(
+                    broken_config, str(output_path), "latex"
                 )
+                with pytest.raises(cruiseplan.ConfigError, match="No legs"):
+                    schedule_run(args)
 
         finally:
             Path(broken_config).unlink()  # Clean up temp file
@@ -186,7 +182,7 @@ class TestSpecificOutputFormats:
     def create_schedule_args(self, config_path, output_dir, format_type):
         """Create argparse.Namespace object for schedule command."""
         args = argparse.Namespace()
-        args.config_file = Path(config_path)
+        args.config_path = Path(config_path)
         args.output_dir = Path(output_dir)
         args.format = [f.strip() for f in format_type.split(",")]
         args.leg = None

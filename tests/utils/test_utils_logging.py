@@ -31,9 +31,9 @@ def test_api_keeps_root_handlers(tmp_path, caller_root_handler, verbose):
     root = logging.getLogger()
     handlers_before = root.handlers[:]
 
-    cruiseplan.validate(config_file=TC1, check_depths=False, verbose=verbose)
+    cruiseplan.validate(config_path=TC1, check_depths=False, verbose=verbose)
     cruiseplan.schedule(
-        config_file=TC1, output_dir=str(tmp_path), format=None, verbose=verbose
+        config_path=TC1, output_dir=str(tmp_path), format=None, verbose=verbose
     )
 
     assert root.handlers == handlers_before
@@ -47,7 +47,7 @@ def test_verbose_restores_package_level(tmp_path):
     level_before = package_logger.level
 
     cruiseplan.schedule(
-        config_file=TC1, output_dir=str(tmp_path), format=None, verbose=True
+        config_path=TC1, output_dir=str(tmp_path), format=None, verbose=True
     )
 
     assert package_logger.level == level_before

@@ -11,6 +11,7 @@ import importlib
 import logging
 import sys
 
+from cruiseplan.cli._common import handle_errors
 from cruiseplan.cli.forecast import join_position_argv
 from cruiseplan.output.provenance import package_version
 
@@ -83,7 +84,7 @@ For detailed help on a subcommand:
         help="Available subcommands",
     )
 
-    # Register each subcommand parser (lazy imports keep startup fast)
+    # Register each subcommand parser
     for module_path in _SUBCOMMAND_MODULES.values():
         mod = importlib.import_module(module_path)
         mod.build_parser(subparsers)
@@ -96,15 +97,8 @@ For detailed help on a subcommand:
 
     _configure_logging(args.subcommand, getattr(args, "verbose", False))
 
-    try:
-        mod = importlib.import_module(_SUBCOMMAND_MODULES[args.subcommand])
-        mod.run(args)
-    except KeyboardInterrupt:
-        print("\n\nOperation cancelled by user.")
-        sys.exit(1)
-    except Exception as e:  # noqa: BLE001 - CLI top level: report any error and exit 1
-        print(f"\nERROR: A critical error occurred during execution: {e}")
-        sys.exit(1)
+    with handle_errors(getattr(args, "verbose", False)):
+        importlib.import_module(_SUBCOMMAND_MODULES[args.subcommand]).run(args)
 
 
 if __name__ == "__main__":

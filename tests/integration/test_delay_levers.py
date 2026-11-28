@@ -35,7 +35,7 @@ def _point(cfg, name):
 def _schedule(path, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return cruiseplan.schedule(config_file=path, **kwargs)
+        return cruiseplan.schedule(config_path=path, **kwargs)
 
 
 def test_transit_minutes_on_a_catalog_port(tmp_path):

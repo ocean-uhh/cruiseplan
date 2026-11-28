@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import cruiseplan
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -27,52 +26,51 @@ def run(args: argparse.Namespace) -> None:
     Delegates all business logic to the cruiseplan.map() API function.
     """
     verbose = getattr(args, "verbose", False)
-    with handle_cli_errors("map", verbose):
-        format_list = getattr(args, "format", None)
-        format_str = ",".join(format_list) if format_list else "all"
-        result = cruiseplan.map(
-            config_file=args.config_file,
-            output_dir=str(getattr(args, "output_dir", "data")),
-            output=getattr(args, "output", None),
-            format=format_str,
-            bathy_source=getattr(args, "bathy_source", "gebco2025"),
-            bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
-            bathy_stride=getattr(args, "bathy_stride", 5),
-            bathy_contours=getattr(args, "bathy_contours", None),
-            lat_bounds=getattr(args, "lat", None),
-            lon_bounds=getattr(args, "lon", None),
-            figsize=getattr(args, "figsize", None),
-            show_plot=getattr(args, "show_plot", False),
-            no_ports=getattr(args, "no_ports", False),
-            no_title=getattr(args, "no_title", False),
-            no_labels=getattr(args, "no_labels", False),
-            no_legend=getattr(args, "no_legend", False),
-            verbose=verbose,
-            max_depth=getattr(args, "max_depth", None),
-            include_eez=getattr(args, "eez", False),
-        )
+    format_list = getattr(args, "format", None)
+    format_str = ",".join(format_list) if format_list else "all"
+    result = cruiseplan.map(
+        config_path=args.config_path,
+        output_dir=str(getattr(args, "output_dir", "data")),
+        output=getattr(args, "output", None),
+        format=format_str,
+        bathy_source=getattr(args, "bathy_source", "gebco2025"),
+        bathy_dir=getattr(args, "bathy_dir", "data/bathymetry"),
+        bathy_stride=getattr(args, "bathy_stride", 5),
+        bathy_contours=getattr(args, "bathy_contours", None),
+        lat_bounds=getattr(args, "lat", None),
+        lon_bounds=getattr(args, "lon", None),
+        figsize=getattr(args, "figsize", None),
+        show_plot=getattr(args, "show_plot", False),
+        no_ports=getattr(args, "no_ports", False),
+        no_title=getattr(args, "no_title", False),
+        no_labels=getattr(args, "no_labels", False),
+        no_legend=getattr(args, "no_legend", False),
+        verbose=verbose,
+        max_depth=getattr(args, "max_depth", None),
+        include_eez=getattr(args, "eez", False),
+    )
 
-        print("")
-        print("=" * 50)
-        print("Map Generation Results")
-        print("=" * 50)
+    print("")
+    print("=" * 50)
+    print("Map Generation Results")
+    print("=" * 50)
 
-        if result.map_files:
-            print(result)
-            print("Generated files:")
-            for file_path in result.map_files:
-                print(f"  • {file_path}")
+    if result.map_files:
+        print(result)
+        print("Generated files:")
+        for file_path in result.map_files:
+            print(f"  • {file_path}")
 
-            print("Generation summary:")
-            print(f"  • Config file: {result.summary.get('config_file', 'N/A')}")
-            print(f"  • Output format: {result.format}")
-            print(f"  • Files generated: {result.summary.get('files_generated', 0)}")
-            print(f"  • Output directory: {result.summary.get('output_dir', 'N/A')}")
-        else:
-            print("Map generation failed")
-            if "error" in result.summary:
-                print(f"Error: {result.summary['error']}")
-            sys.exit(1)
+        print("Generation summary:")
+        print(f"  • Config file: {result.summary.get('config_file', 'N/A')}")
+        print(f"  • Output format: {result.format}")
+        print(f"  • Files generated: {result.summary.get('files_generated', 0)}")
+        print(f"  • Output directory: {result.summary.get('output_dir', 'N/A')}")
+    else:
+        print("Map generation failed")
+        if "error" in result.summary:
+            print(f"Error: {result.summary['error']}")
+        sys.exit(1)
 
 
 def build_parser(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
@@ -94,9 +92,9 @@ Examples:
         """,
     )
     p.add_argument(
-        "config_file",
+        "config_path",
         type=Path,
-        metavar="CONFIG_FILE",
+        metavar="CONFIG_PATH",
         help="YAML cruise configuration file",
     )
     p.add_argument(

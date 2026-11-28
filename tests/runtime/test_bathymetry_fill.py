@@ -14,7 +14,7 @@ FIXTURES = Path(__file__).parent.parent / "fixtures"
 def _enrich_without_bathymetry(config: Path, tmp_path: Path) -> dict:
     """Enrich ``config`` with an empty bathymetry directory; return the YAML."""
     result = cruiseplan.enrich(
-        config_file=config,
+        config_path=config,
         output_dir=str(tmp_path / "out"),
         add_depths=True,
         bathy_source="gebco2025",

@@ -26,26 +26,18 @@ def run(args: argparse.Namespace) -> None:
     args : argparse.Namespace
         Parsed command-line arguments containing the schedule file path.
     """
-    try:
-        schedule_file = Path(args.schedule_file)
-        if not schedule_file.exists():
-            print(f"ERROR: Schedule file not found: {schedule_file}", file=sys.stderr)
-            sys.exit(1)
-            return
-
-        result = stationplan_list(schedule_file)
-
-        if result.success:
-            print(result.output)
-        else:
-            print(f"ERROR: {result.message}", file=sys.stderr)
-            sys.exit(1)
-
-    except KeyboardInterrupt:
-        print("\nOperation cancelled by user.", file=sys.stderr)
+    schedule_file = Path(args.schedule_file)
+    if not schedule_file.exists():
+        print(f"ERROR: Schedule file not found: {schedule_file}", file=sys.stderr)
         sys.exit(1)
-    except Exception as e:  # noqa: BLE001 - CLI top level: report any error and exit 1
-        print(f"ERROR: Unexpected error: {e}", file=sys.stderr)
+        return
+
+    result = stationplan_list(schedule_file)
+
+    if result.success:
+        print(result.output)
+    else:
+        print(f"ERROR: {result.message}", file=sys.stderr)
         sys.exit(1)
 
 

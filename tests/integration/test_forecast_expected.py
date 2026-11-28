@@ -52,7 +52,7 @@ def netcdf_for(tmp_path: Path, cfg: dict, stem: str) -> Path:
         logging.disable(logging.WARNING)
         try:
             files = cruiseplan.schedule(
-                config_file=path, output_dir=str(tmp_path / stem), format="netcdf"
+                config_path=path, output_dir=str(tmp_path / stem), format="netcdf"
             ).files_created
         finally:
             logging.disable(logging.NOTSET)
@@ -862,7 +862,7 @@ def test_leg_speeds_in_the_schedule(tmp_path):
         warnings.simplefilter("ignore")
         path = tmp_path / "speeds.yaml"
         path.write_text(yaml.safe_dump(cfg, sort_keys=False))
-        tl = cruiseplan.schedule(config_file=path, format=None).timeline
+        tl = cruiseplan.schedule(config_path=path, format=None).timeline
     speeds = {
         leg: {
             r.vessel_speed_kt for r in tl if r.kind == "transit" and r.leg_name == leg

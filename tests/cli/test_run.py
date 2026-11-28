@@ -20,7 +20,7 @@ class TestRunThinCLI:
 
     def _make_args(self, **overrides):
         defaults = {
-            "config_file": Path("test.yaml"),
+            "config_path": Path("test.yaml"),
             "output_dir": Path("data"),
             "leg": None,
             "bathy_source": "gebco2025",
@@ -78,7 +78,7 @@ class TestRunThinCLI:
             run(args)
 
         mock_run.assert_called_once_with(
-            config_file=Path("test.yaml"),
+            config_path=Path("test.yaml"),
             output_dir="data",
             leg=None,
             bathy_source="gebco2025",
@@ -169,7 +169,7 @@ class TestRunBuildParser:
         build_parser(subparsers)
         args = main_parser.parse_args(["run", "cruise.yaml"])
         assert args.subcommand == "run"
-        assert args.config_file == Path("cruise.yaml")
+        assert args.config_path == Path("cruise.yaml")
 
     def test_defaults(self):
         """Test parser default values."""

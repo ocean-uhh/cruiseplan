@@ -19,7 +19,6 @@ from cruiseplan.api.stationplan_api import (
     stationplan_tex,
     stationplan_waypoints,
 )
-from cruiseplan.cli import handle_cli_errors
 from cruiseplan.config.values import (
     BATHY_SOURCES,
     DEFAULT_BATHY_DIR,
@@ -38,38 +37,37 @@ def run(args: argparse.Namespace) -> None:
     args : argparse.Namespace
         Parsed command-line arguments containing schedule file and operation mode.
     """
-    with handle_cli_errors("forecast", getattr(args, "verbose", False)):
-        schedule_file = args.schedule_file
-        if not schedule_file.exists():
-            print(f"ERROR: Schedule file not found: {schedule_file}", file=sys.stderr)
-            sys.exit(1)
-            return
+    schedule_file = args.schedule_file
+    if not schedule_file.exists():
+        print(f"ERROR: Schedule file not found: {schedule_file}", file=sys.stderr)
+        sys.exit(1)
+        return
 
-        if args.output and args.output.is_absolute():
-            print(
-                "ERROR: --output must be a relative filename; use --output-dir for the directory",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-            return
+    if args.output and args.output.is_absolute():
+        print(
+            "ERROR: --output must be a relative filename; use --output-dir for the directory",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+        return
 
-        has_index = args.start_index is not None
-        has_time = args.start_time is not None
-        if has_index != has_time:
-            missing = "--start-time" if has_index else "--start-index"
-            given = "--start-index" if has_index else "--start-time"
-            print(
-                f"ERROR: {given} requires {missing} — both must be provided together",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-            return
+    has_index = args.start_index is not None
+    has_time = args.start_time is not None
+    if has_index != has_time:
+        missing = "--start-time" if has_index else "--start-index"
+        given = "--start-index" if has_index else "--start-time"
+        print(
+            f"ERROR: {given} requires {missing} — both must be provided together",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+        return
 
-        format_type = args.format
-        if has_index and has_time:
-            _run_forecast_mode(args, schedule_file, format_type)
-        else:
-            _run_static_mode(args, schedule_file, format_type)
+    format_type = args.format
+    if has_index and has_time:
+        _run_forecast_mode(args, schedule_file, format_type)
+    else:
+        _run_static_mode(args, schedule_file, format_type)
 
 
 def _resolve_output_path(

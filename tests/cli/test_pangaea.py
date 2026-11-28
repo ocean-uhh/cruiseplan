@@ -140,48 +140,6 @@ class TestPangaeaThinCLI:
 
         assert exc_info.value.code == 1
 
-    def test_pangaea_validation_error_handling(self):
-        """Test handling of ValidationError from API."""
-        args = argparse.Namespace(
-            query="invalid query", output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.pangaea") as mock_pangaea:
-            mock_pangaea.side_effect = cruiseplan.ValidationError(
-                "Invalid query parameters"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_pangaea_runtime_error_handling(self):
-        """Test handling of RuntimeError from API."""
-        args = argparse.Namespace(query="CTD", output_dir="data", verbose=False)
-
-        with patch("cruiseplan.pangaea") as mock_pangaea:
-            mock_pangaea.side_effect = RuntimeError(
-                "No DOIs found for the given search criteria"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_pangaea_keyboard_interrupt_handling(self):
-        """Test graceful handling of keyboard interrupt."""
-        args = argparse.Namespace(query="CTD", output_dir="data", verbose=False)
-
-        with patch("cruiseplan.pangaea") as mock_pangaea:
-            mock_pangaea.side_effect = KeyboardInterrupt()
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
     def test_default_argument_handling(self):
         """Test that default arguments are forwarded correctly to the API."""
         args = argparse.Namespace(

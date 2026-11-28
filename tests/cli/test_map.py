@@ -21,7 +21,7 @@ class TestMapThinCLI:
     def test_minimal_map_command(self):
         """Test minimal map command with required arguments."""
         args = argparse.Namespace(
-            config_file=Path("test.yaml"),
+            config_path=Path("test.yaml"),
             output_dir="data",
             output=None,
             format=None,
@@ -54,7 +54,7 @@ class TestMapThinCLI:
 
             # Verify API was called with correct arguments
             mock_map.assert_called_once_with(
-                config_file=Path("test.yaml"),
+                config_path=Path("test.yaml"),
                 output_dir="data",
                 output=None,
                 format="all",
@@ -78,7 +78,7 @@ class TestMapThinCLI:
     def test_map_with_custom_options(self):
         """Test map command with custom options."""
         args = argparse.Namespace(
-            config_file=Path("custom.yaml"),
+            config_path=Path("custom.yaml"),
             output_dir="/custom/output",
             output="custom_map",
             format=["png"],
@@ -109,7 +109,7 @@ class TestMapThinCLI:
             run(args)
 
             mock_map.assert_called_once_with(
-                config_file=Path("custom.yaml"),
+                config_path=Path("custom.yaml"),
                 output_dir="/custom/output",
                 output="custom_map",
                 format="png",
@@ -133,7 +133,7 @@ class TestMapThinCLI:
     def test_map_failure(self):
         """Test map command when generation fails."""
         args = argparse.Namespace(
-            config_file=Path("invalid.yaml"), output_dir="data", verbose=False
+            config_path=Path("invalid.yaml"), output_dir="data", verbose=False
         )
 
         with patch("cruiseplan.map") as mock_map:
@@ -153,122 +153,11 @@ class TestMapThinCLI:
 
             assert exc_info.value.code == 1
 
-    def test_map_validation_error_handling(self):
-        """Test handling of ValidationError from API."""
-        args = argparse.Namespace(
-            config_file=Path("invalid.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = cruiseplan.ValidationError(
-                "Invalid YAML configuration: syntax error"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_file_error_handling(self):
-        """Test handling of FileError from API."""
-        args = argparse.Namespace(
-            config_file=Path("missing.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = cruiseplan.FileError("Configuration file not found")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_bathymetry_error_handling(self):
-        """Test handling of BathymetryError from API."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"),
-            output_dir="data",
-            bathy_source="invalid_source",
-            verbose=False,
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = cruiseplan.BathymetryError(
-                "Bathymetry data not found"
-            )
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_file_not_found_handling(self):
-        """Test handling of FileNotFoundError from API."""
-        args = argparse.Namespace(
-            config_file=Path("missing.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = FileNotFoundError("Configuration file not found")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_runtime_error_handling(self):
-        """Test handling of RuntimeError from API."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = RuntimeError("Map generation failed unexpectedly")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_keyboard_interrupt_handling(self):
-        """Test graceful handling of keyboard interrupt."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=False
-        )
-
-        with patch("cruiseplan.map") as mock_map:
-            mock_map.side_effect = KeyboardInterrupt()
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            assert exc_info.value.code == 1
-
-    def test_map_unexpected_error_with_verbose(self):
-        """Test handling of unexpected errors with verbose traceback."""
-        args = argparse.Namespace(
-            config_file=Path("test.yaml"), output_dir="data", verbose=True
-        )
-
-        with (
-            patch("cruiseplan.map") as mock_map,
-            patch("traceback.print_exc") as mock_traceback,
-        ):
-            # Use an exception type that will fall through to general handler
-            mock_map.side_effect = ValueError("Unexpected error")
-
-            with pytest.raises(SystemExit) as exc_info:
-                run(args)
-
-            # Should print traceback when verbose=True
-            mock_traceback.assert_called_once()
-            assert exc_info.value.code == 1
-
     def test_default_argument_handling(self):
         """Test that missing arguments get proper defaults."""
         # Minimal args - missing optional attributes
         args = argparse.Namespace(
-            config_file=Path("test.yaml")
+            config_path=Path("test.yaml")
             # Missing: output_dir, format, bathy_source, etc.
         )
 
@@ -283,7 +172,7 @@ class TestMapThinCLI:
 
             # Should use defaults for missing arguments
             mock_map.assert_called_once_with(
-                config_file=Path("test.yaml"),
+                config_path=Path("test.yaml"),
                 output_dir="data",  # default
                 output=None,  # default
                 format="all",  # default

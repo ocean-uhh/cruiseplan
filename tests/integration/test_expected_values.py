@@ -73,7 +73,7 @@ def timeline(path: Path) -> list[ActivityRecord]:
     """Schedule a config without writing files."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return cruiseplan.schedule(config_file=path, format=None).timeline
+        return cruiseplan.schedule(config_path=path, format=None).timeline
 
 
 def by_label(rows: list, label: str, nth: int = 0):
@@ -598,7 +598,7 @@ def test_total_duration_includes_delays(tmp_path):
     path = write(tmp_path, pycnmix_with_delays(), "delays")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        result = cruiseplan.schedule(config_file=path, format=None)
+        result = cruiseplan.schedule(config_path=path, format=None)
     tl = result.timeline
     base = timeline(write(tmp_path, pycnmix_free_legs(), "base"))
     span_min = (tl[-1].end_time - tl[0].start_time).total_seconds() / 60
@@ -683,7 +683,7 @@ def test_fill_counts_without_bathymetry(tmp_path, name, fills):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         result = cruiseplan.enrich(
-            config_file=CONFIGS[name],
+            config_path=CONFIGS[name],
             output_dir=str(tmp_path / "out"),
             add_depths=True,
             bathy_source="gebco2025",
@@ -714,7 +714,7 @@ def test_depth_from_gebco_subset(tmp_path, halifax_source, keep_op_depth, depth_
     if not keep_op_depth:
         del stn["operation_depth_m"]
     result = cruiseplan.enrich(
-        config_file=write(tmp_path, cfg, "tc4_halifax"),
+        config_path=write(tmp_path, cfg, "tc4_halifax"),
         output_dir=str(tmp_path / "out"),
         add_depths=True,
         bathy_source=halifax_source,
@@ -744,7 +744,7 @@ def schedule_files(tmp_path: Path, name: str) -> tuple[list[dict], Path]:
             files = []
             for fmt in ("csv", "netcdf"):
                 files += cruiseplan.schedule(
-                    config_file=CONFIGS[name], output_dir=str(tmp_path), format=fmt
+                    config_path=CONFIGS[name], output_dir=str(tmp_path), format=fmt
                 ).files_created
         finally:
             logging.disable(logging.NOTSET)

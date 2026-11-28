@@ -221,7 +221,7 @@ class TestMainCommand:
                 quiet=False,
             )
 
-            with pytest.raises(SystemExit):
+            with pytest.raises(ImportError):
                 run(args)
 
     def test_main_invalid_bounds(self, tmp_path):
@@ -238,50 +238,8 @@ class TestMainCommand:
             bathy_source="etopo2022",
         )
 
-        with pytest.raises(SystemExit):
+        with pytest.raises(ValueError, match="Minimum latitude"):
             run(args)
-
-    @patch("cruiseplan.api.stations_api.validate_input_file")
-    def test_main_pangaea_file_error(self, mock_validate_input, tmp_path):
-        """Test main command with PANGAEA file error."""
-        mock_validate_input.side_effect = ValueError("File not found")
-
-        output_dir = tmp_path / "output"
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        args = Namespace(
-            pangaea_file=Path("nonexistent.pkl"),
-            lat=None,
-            lon=None,
-            output_dir=output_dir,
-            output_file=None,
-            bathy_source="etopo2022",
-        )
-
-        with pytest.raises(SystemExit):
-            run(args)
-
-    def test_main_keyboard_interrupt(self, tmp_path):
-        """Test main command handles keyboard interrupt."""
-        output_dir = tmp_path / "output"
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        args = Namespace(
-            pangaea_file=None,
-            lat=None,
-            lon=None,
-            output_dir=output_dir,
-            output_file=None,
-            bathy_source="etopo2022",
-        )
-
-        with patch("cruiseplan.api.stations_api.StationPicker") as mock_picker_class:
-            mock_picker = MagicMock()
-            mock_picker_class.return_value = mock_picker
-            mock_picker.show.side_effect = KeyboardInterrupt()
-
-            with pytest.raises(SystemExit):
-                run(args)
 
 
 class TestEdgeCases:

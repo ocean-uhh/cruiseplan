@@ -76,7 +76,7 @@ def test_activity_record_netcdf_roundtrip():
 
         # Generate schedule using the real cruiseplan API
         result = schedule(
-            config_file=cruise_yaml_path,
+            config_path=cruise_yaml_path,
             output_dir=str(tmp_dir_path),
             format="netcdf",  # Generate NetCDF file
             verbose=False,
@@ -244,7 +244,7 @@ def test_activity_record_required_fields_present():
 
         # Generate schedule using the real cruiseplan API
         result = schedule(
-            config_file=cruise_yaml_path,
+            config_path=cruise_yaml_path,
             output_dir=str(tmp_dir_path),
             format="netcdf",  # Generate NetCDF file
             verbose=False,

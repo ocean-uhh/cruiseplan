@@ -8,7 +8,7 @@ and various output formats (HTML, CSV, NetCDF, PNG, LaTeX).
 import logging
 from pathlib import Path
 
-from cruiseplan.api.config import ScheduleConfig
+from cruiseplan import _deprecated
 from cruiseplan.api.init_utils import (
     _parse_schedule_formats,
     generate_csv_format,
@@ -19,7 +19,7 @@ from cruiseplan.api.init_utils import (
     generate_specialized_netcdf,
 )
 from cruiseplan.api.types import ScheduleResult
-from cruiseplan.config.exceptions import FileError, ValidationError
+from cruiseplan.exceptions import ConfigError, FileError
 from cruiseplan.output.provenance import record_source_config
 from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.timeline.scheduler import generate_timeline, timeline_minutes
@@ -29,68 +29,11 @@ from cruiseplan.utils.logging import honors_verbose
 logger = logging.getLogger(__name__)
 
 
-def schedule_with_config(
-    config_file: str | Path,
-    config: ScheduleConfig = None,
-) -> ScheduleResult:
-    """
-    Generate cruise schedule using configuration object.
-
-    This is the modern API that uses a configuration object to reduce the number
-    of function parameters. For backward compatibility, the legacy schedule()
-    function with individual parameters is still available.
-
-    Parameters
-    ----------
-    config_file : str or Path
-        Input YAML configuration file
-    config : ScheduleConfig, optional
-        Configuration object containing all scheduling options.
-        If None, default configuration is used.
-
-    Returns
-    -------
-    ScheduleResult
-        Result object containing list of generated schedule files
-
-    Examples
-    --------
-    Basic usage with defaults:
-
-    >>> result = schedule_with_config("cruise.yaml")
-
-    Custom configuration:
-
-    >>> from cruiseplan.api.config import ScheduleConfig, BathymetryConfig
-    >>> config = ScheduleConfig(
-    ...     leg="leg1",
-    ...     derive_netcdf=True,
-    ...     bathymetry=BathymetryConfig(source="gebco2025", stride=5)
-    ... )
-    >>> result = schedule_with_config("cruise.yaml", config)
-    """
-    if config is None:
-        config = ScheduleConfig()
-
-    # Call the legacy function with expanded parameters
-    return schedule(
-        config_file=config_file,
-        output_dir=config.output.directory,
-        output=config.output.filename,
-        format=config.output.format,
-        leg=config.leg,
-        derive_netcdf=config.derive_netcdf,
-        bathy_source=config.bathymetry.source,
-        bathy_dir=config.bathymetry.directory,
-        bathy_stride=config.bathymetry.stride,
-        figsize=config.visualization.figsize,
-        verbose=config.output.verbose,
-    )
-
-
+@_deprecated.verb
 @honors_verbose
 def schedule(
-    config_file: str | Path,
+    config_path: str | Path,
+    *,
     output_dir: str = "data",
     output: str | None = None,
     format: str | None = "all",
@@ -116,7 +59,7 @@ def schedule(
 
     Parameters
     ----------
-    config_file : str or Path
+    config_path : str or Path
         Input YAML configuration file
     output_dir : str
         Output directory for schedule files (default: "data")
@@ -178,7 +121,7 @@ def schedule(
     --------
     >>> import cruiseplan
     >>> # Generate all formats and get timeline for analysis
-    >>> result = cruiseplan.schedule(config_file="cruise.yaml", format="all")
+    >>> result = cruiseplan.schedule(config_path="cruise.yaml", format="all")
     >>> print(f"Generated files: {result.files_created}")
     >>> print(f"Timeline has {len(result.timeline)} activities")
     >>>
@@ -187,12 +130,12 @@ def schedule(
     >>> html_file = next(f for f in result.files_created if f.suffix == '.html')
     >>>
     >>> # Get only timeline data without generating files
-    >>> result = cruiseplan.schedule(config_file="cruise.yaml", format=None)
+    >>> result = cruiseplan.schedule(config_path="cruise.yaml", format=None)
     >>> for activity in result.timeline:
     ...     print(f"{activity['label']}: {activity['start_time']} -> {activity['end_time']}")
     >>>
     >>> # Load NetCDF file with xarray
-    >>> result = cruiseplan.schedule(config_file="cruise.yaml", format="netcdf")
+    >>> result = cruiseplan.schedule(config_path="cruise.yaml", format="netcdf")
     >>> netcdf_file = result.files_created[0]  # NetCDF file
     >>> import xarray as xr
     >>> ds = xr.open_dataset(netcdf_file)
@@ -203,7 +146,7 @@ def schedule(
     # Validate input file path using centralized utility
 
     try:
-        config_path = validate_input_file(config_file)
+        config_path = validate_input_file(config_path)
     except ValueError as e:
         raise FileError(str(e)) from e
 
@@ -224,12 +167,12 @@ def schedule(
             ]
             if not target_legs:
                 logger.error(f"Leg '{leg}' not found in cruise configuration")
-                raise ValidationError(f"Leg '{leg}' not found in cruise configuration")
+                raise ConfigError(f"Leg '{leg}' not found in cruise configuration")
             logger.info(f"Processing specific leg: {leg}")
 
         if not target_legs:
             logger.error("No legs found in cruise configuration")
-            raise ValidationError("No legs found in cruise configuration")
+            raise ConfigError("No legs found in cruise configuration")
 
         # Generate timeline for specified legs
         timeline = generate_timeline(cruise, legs=target_legs)
@@ -253,7 +196,7 @@ def schedule(
 
         # Setup output paths using helper function
 
-        output_dir_path, base_name = setup_output_paths(config_file, output_dir, output)
+        output_dir_path, base_name = setup_output_paths(config_path, output_dir, output)
 
         # Modify base name to include leg when filtering by specific leg
         if leg:
