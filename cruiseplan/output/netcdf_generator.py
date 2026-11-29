@@ -265,396 +265,7 @@ class NetCDFGenerator:
                 }
             )
         else:
-            # Extract timeline data
-            times = []
-            lats = []
-            lons = []
-            water_depths = []  # New: water_depth for all operations
-            names = []
-            categories = []
-            types = []
-            actions = []
-            comments = []
-            leg_names = []
-            durations = []
-            vessel_speeds = []
-            operation_depths = []
-            distances_to_next = []
-            # Additional coordinates for line operations
-            start_lats = []
-            start_lons = []
-            end_lats = []
-            end_lons = []
-            # Additional ActivityRecord fields kept for the round trip
-            exit_lats = []
-            exit_lons = []
-            end_times = []
-            dist_nms = []
-            activities = []
-            operation_classes = []
-            fill_flags = []  # 1 where the duration is the fill value
-            delay_starts = []  # minutes; NaN for rows without a delay field
-
-            planned_durations = []
-            for event in timeline:
-                activity = event.activity
-                times.append(_utc_naive(event.start_time))
-                end_times.append(_utc_naive(event.end_time))
-                lats.append(event.entry_lat)
-                lons.append(event.entry_lon)
-                exit_lats.append(event.exit_lat)
-                exit_lons.append(event.exit_lon)
-                names.append(event.label)
-                leg_names.append(event.leg_name)
-                durations.append(event.duration_minutes)
-                planned_durations.append(event.planned_duration_minutes)
-                fill_flags.append(1 if event.duration_is_fill else 0)
-                delay = event.delay_start_minutes
-                delay_starts.append(np.nan if delay is None else float(delay))
-                vessel_speeds.append(event.vessel_speed_kt)
-                distances_to_next.append(0.0)  # filled in below
-                dist_nms.append(event.dist_nm)
-                activities.append(activity)
-                operation_classes.append(event.operation_class)
-                water_depths.append(
-                    np.nan
-                    if event.water_depth_m is None
-                    else float(event.water_depth_m)
-                )
-                operation_depths.append(
-                    np.nan
-                    if event.operation_depth_m is None
-                    else float(event.operation_depth_m)
-                )
-
-                categories.append(event.category)
-                types.append(event.op_type or "")
-                actions.append(event.action or "")
-                comments.append(event.comment or "")
-
-                # Start/end coordinates of line operations (NaN for other rows)
-                if event.kind == "line":
-                    start_lats.append(event.entry_lat)
-                    start_lons.append(event.entry_lon)
-                    end_lats.append(event.exit_lat)
-                    end_lons.append(event.exit_lon)
-                else:
-                    start_lats.append(np.nan)
-                    start_lons.append(np.nan)
-                    end_lats.append(np.nan)
-                    end_lons.append(np.nan)
-
-            # Compute actual distance-to-next values based on transit activities
-            # This matches the logic from stationplan_api.py but moves it into the NetCDF generation
-            for i, event in enumerate(timeline):
-                if event.kind == "transit" and i > 0:
-                    distances_to_next[i - 1] = event.dist_nm
-
-            # Convert to numpy arrays
-            times = np.array(times, dtype="datetime64[us]")
-            lats = np.array(lats, dtype=np.float32)
-            lons = np.array(lons, dtype=np.float32)
-            water_depths = np.array(water_depths, dtype=np.float32)
-            operation_depths = np.array(operation_depths, dtype=np.float32)
-            durations = np.array(durations, dtype=np.float64)
-            planned_durations = np.array(planned_durations, dtype=np.float64)
-            vessel_speeds = np.array(vessel_speeds, dtype=np.float32)
-            distances_to_next = np.array(distances_to_next, dtype=np.float64)
-            # Convert start/end coordinates to numpy arrays
-            start_lats = np.array(start_lats, dtype=np.float32)
-            start_lons = np.array(start_lons, dtype=np.float32)
-            end_lats = np.array(end_lats, dtype=np.float32)
-            end_lons = np.array(end_lons, dtype=np.float32)
-            # Convert additional ActivityRecord fields to numpy arrays
-            exit_lats = np.array(exit_lats, dtype=np.float32)
-            exit_lons = np.array(exit_lons, dtype=np.float32)
-            end_times = np.array(end_times, dtype="datetime64[us]")
-            dist_nms = np.array(dist_nms, dtype=np.float64)
-            fill_flags = np.array(fill_flags, dtype=np.int8)
-            delay_starts = np.array(delay_starts, dtype=np.float32)
-
-            # Create xarray Dataset
-            ds = xr.Dataset(
-                {
-                    # CF coordinate variables
-                    "time": (
-                        ["obs"],
-                        times,
-                        {
-                            "standard_name": "time",
-                            "long_name": "activity start time (UTC)",
-                        },
-                    ),
-                    "longitude": (
-                        ["obs"],
-                        lons,
-                        {
-                            "standard_name": "longitude",
-                            "long_name": "ship longitude",
-                            "units": "degrees_east",
-                        },
-                    ),
-                    "latitude": (
-                        ["obs"],
-                        lats,
-                        {
-                            "standard_name": "latitude",
-                            "long_name": "ship latitude",
-                            "units": "degrees_north",
-                        },
-                    ),
-                    "water_depth": (
-                        ["obs"],
-                        water_depths,
-                        {
-                            "long_name": "water depth at operation location",
-                            "standard_name": "sea_floor_depth_below_sea_surface",
-                            "vocabulary": "http://vocab.nerc.ac.uk/collection/P07/current/CFV13N17/",
-                            "units": "m",
-                            "positive": "down",
-                            "axis": "Z",
-                            "_FillValue": -9999.0,
-                            "comment": "Available for point operations only, NaN for transits and line operations",
-                        },
-                    ),
-                    "operation_depth": (
-                        ["obs"],
-                        operation_depths,
-                        {
-                            "long_name": "target operation depth",
-                            "standard_name": "depth",
-                            "units": "m",
-                            "positive": "down",
-                            "axis": "Z",
-                            "_FillValue": -9999.0,
-                            "comment": "Target depth for operation (e.g., CTD cast depth), NaN if not specified",
-                        },
-                    ),
-                    # Schedule metadata
-                    "name": (
-                        ["obs"],
-                        names,
-                        {
-                            "long_name": "activity identifier",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "category": (
-                        ["obs"],
-                        categories,
-                        {
-                            "long_name": "activity category",
-                            "flag_values": "point_operation line_operation area_operation transit other",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "type": (
-                        ["obs"],
-                        types,
-                        {
-                            "long_name": "specific type of activity",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "action": (
-                        ["obs"],
-                        actions,
-                        {
-                            "long_name": "specific action or method",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "comment": (
-                        ["obs"],
-                        comments,
-                        {
-                            "long_name": "activity comments",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "leg_assignment": (
-                        ["obs"],
-                        leg_names,
-                        {
-                            "long_name": "cruise leg identifier",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "duration": (
-                        ["obs"],
-                        durations,
-                        {
-                            "long_name": "activity duration (actual: end_time - time)",
-                            "units": "minute",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "planned_duration": (
-                        ["obs"],
-                        planned_durations,
-                        {
-                            "long_name": "planned activity duration",
-                            "units": "minute",
-                            "comment": (
-                                "From the planning rules. Differs from duration "
-                                "for a transit set by transit_minutes or "
-                                "shortened by a negative delay_start, and for "
-                                "a record a negative delay_start shortened"
-                            ),
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "duration_fill_flag": (
-                        ["obs"],
-                        fill_flags,
-                        {
-                            "long_name": "duration is the fill value",
-                            "flag_values": np.array([0, 1], dtype=np.int8),
-                            "flag_meanings": "duration_stated_or_computed duration_fill_value",
-                            "comment": (
-                                "1: no duration was stated or computable (missing "
-                                "duration or depth, or no rule for the operation "
-                                "type); duration is the fill value "
-                                f"{DEFAULT_MOORING_DURATION_MIN:.0f} minutes"
-                            ),
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "delay_start": (
-                        ["obs"],
-                        delay_starts,
-                        {
-                            "long_name": "delay_start_minutes of the operation (as configured)",
-                            "units": "minute",
-                            "comment": (
-                                "Positive: the 'Waiting before' row just "
-                                "before this operation. Negative: taken off "
-                                "the transit into it, then the operation "
-                                "before. NaN for rows without a delay "
-                                "(transits, buffers, waits)"
-                            ),
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "vessel_speed": (
-                        ["obs"],
-                        vessel_speeds,
-                        {
-                            "long_name": "vessel speed",
-                            "units": "knot",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    "distance_to_next": (
-                        ["obs"],
-                        distances_to_next,
-                        {
-                            "long_name": "distance to next waypoint",
-                            "units": "nautical_mile",
-                            "coordinates": "time latitude longitude water_depth",
-                        },
-                    ),
-                    # Start/end coordinates for line operations (NaN for other activities)
-                    "start_latitude": (
-                        ["obs"],
-                        start_lats,
-                        {
-                            "standard_name": "latitude",
-                            "long_name": "line operation start latitude",
-                            "units": "degrees_north",
-                            "coordinates": "time latitude longitude",
-                            "_FillValue": np.nan,
-                        },
-                    ),
-                    "start_longitude": (
-                        ["obs"],
-                        start_lons,
-                        {
-                            "standard_name": "longitude",
-                            "long_name": "line operation start longitude",
-                            "units": "degrees_east",
-                            "coordinates": "time latitude longitude",
-                            "_FillValue": np.nan,
-                        },
-                    ),
-                    "end_latitude": (
-                        ["obs"],
-                        end_lats,
-                        {
-                            "standard_name": "latitude",
-                            "long_name": "line operation end latitude",
-                            "units": "degrees_north",
-                            "coordinates": "time latitude longitude",
-                            "_FillValue": np.nan,
-                        },
-                    ),
-                    "end_longitude": (
-                        ["obs"],
-                        end_lons,
-                        {
-                            "standard_name": "longitude",
-                            "long_name": "line operation end longitude",
-                            "units": "degrees_east",
-                            "coordinates": "time latitude longitude",
-                            "_FillValue": np.nan,
-                        },
-                    ),
-                    # Additional ActivityRecord fields kept for the round trip
-                    "exit_latitude": (
-                        ["obs"],
-                        exit_lats,
-                        {
-                            "standard_name": "latitude",
-                            "long_name": "exit latitude",
-                            "units": "degrees_north",
-                            "description": "Latitude where activity ends (for line operations)",
-                        },
-                    ),
-                    "exit_longitude": (
-                        ["obs"],
-                        exit_lons,
-                        {
-                            "standard_name": "longitude",
-                            "long_name": "exit longitude",
-                            "units": "degrees_east",
-                            "description": "Longitude where activity ends (for line operations)",
-                        },
-                    ),
-                    "end_time": (
-                        ["obs"],
-                        end_times,
-                        {
-                            "standard_name": "time",
-                            "long_name": "activity end time (UTC)",
-                        },
-                    ),
-                    "distance": (
-                        ["obs"],
-                        dist_nms,
-                        {
-                            "long_name": "activity distance",
-                            "units": "nautical_mile",
-                            "description": "Distance associated with this activity (transit or operation distance)",
-                        },
-                    ),
-                    "activity": (
-                        ["obs"],
-                        activities,
-                        {
-                            "long_name": "raw activity type",
-                            "description": "Original activity type from cruise configuration",
-                        },
-                    ),
-                    "operation_class": (
-                        ["obs"],
-                        operation_classes,
-                        {
-                            "long_name": "operation implementation class",
-                            "description": "Implementation class (PointOperation, LineOperation, etc.)",
-                        },
-                    ),
-                }
-            )
+            ds = _master_dataset(**_timeline_arrays(timeline))
 
         # Set global attributes
         for name in ("time", "end_time"):
@@ -1264,3 +875,399 @@ def generate_netcdf_outputs(
 
     generator = NetCDFGenerator()
     return generator.generate_all_netcdf_outputs(config, timeline, output_dir)
+
+
+def _float_or_nan(value: float | None) -> float:
+    """*value* as a float, NaN for None."""
+    return np.nan if value is None else float(value)
+
+
+def _timeline_row(event: ActivityRecord) -> dict[str, Any]:
+    """One record's values for each column of the master schedule."""
+    line = event.kind == "line"
+    return {
+        "times": _utc_naive(event.start_time),
+        "end_times": _utc_naive(event.end_time),
+        "lats": event.entry_lat,
+        "lons": event.entry_lon,
+        "exit_lats": event.exit_lat,
+        "exit_lons": event.exit_lon,
+        "names": event.label,
+        "leg_names": event.leg_name,
+        "durations": event.duration_minutes,
+        "planned_durations": event.planned_duration_minutes,
+        "fill_flags": 1 if event.duration_is_fill else 0,
+        "delay_starts": _float_or_nan(event.delay_start_minutes),
+        "vessel_speeds": event.vessel_speed_kt,
+        "distances_to_next": 0.0,  # filled in by _timeline_arrays
+        "dist_nms": event.dist_nm,
+        "activities": event.activity,
+        "operation_classes": event.operation_class,
+        "water_depths": _float_or_nan(event.water_depth_m),
+        "operation_depths": _float_or_nan(event.operation_depth_m),
+        "categories": event.category,
+        "types": event.op_type or "",
+        "actions": event.action or "",
+        "comments": event.comment or "",
+        # Start/end coordinates of line operations (NaN for other rows)
+        "start_lats": event.entry_lat if line else np.nan,
+        "start_lons": event.entry_lon if line else np.nan,
+        "end_lats": event.exit_lat if line else np.nan,
+        "end_lons": event.exit_lon if line else np.nan,
+    }
+
+
+_COLUMN_DTYPES: dict[str, Any] = {
+    "times": "datetime64[us]",
+    "lats": np.float32,
+    "lons": np.float32,
+    "water_depths": np.float32,
+    "operation_depths": np.float32,
+    "durations": np.float64,
+    "planned_durations": np.float64,
+    "vessel_speeds": np.float32,
+    "distances_to_next": np.float64,
+    "start_lats": np.float32,
+    "start_lons": np.float32,
+    "end_lats": np.float32,
+    "end_lons": np.float32,
+    "exit_lats": np.float32,
+    "exit_lons": np.float32,
+    "end_times": "datetime64[us]",
+    "dist_nms": np.float64,
+    "fill_flags": np.int8,
+    "delay_starts": np.float32,
+}
+
+
+def _timeline_arrays(timeline: list[ActivityRecord]) -> dict[str, Any]:
+    """
+    Columns of the master schedule, one value per record.
+
+    Numeric and time columns are arrays with the dtypes of ``_COLUMN_DTYPES``;
+    text columns are lists. ``distances_to_next`` is the distance of the
+    transit that follows each row (0 where none follows).
+    """
+    rows = [_timeline_row(event) for event in timeline]
+    columns = {name: [row[name] for row in rows] for name in rows[0]}
+    for i, event in enumerate(timeline):
+        if event.kind == "transit" and i > 0:
+            columns["distances_to_next"][i - 1] = event.dist_nm
+    for name, dtype in _COLUMN_DTYPES.items():
+        columns[name] = np.array(columns[name], dtype=dtype)
+    return columns
+
+
+def _master_dataset(
+    *,
+    times: np.ndarray,
+    lats: np.ndarray,
+    lons: np.ndarray,
+    water_depths: np.ndarray,
+    operation_depths: np.ndarray,
+    durations: np.ndarray,
+    planned_durations: np.ndarray,
+    vessel_speeds: np.ndarray,
+    distances_to_next: np.ndarray,
+    start_lats: np.ndarray,
+    start_lons: np.ndarray,
+    end_lats: np.ndarray,
+    end_lons: np.ndarray,
+    exit_lats: np.ndarray,
+    exit_lons: np.ndarray,
+    end_times: np.ndarray,
+    dist_nms: np.ndarray,
+    fill_flags: np.ndarray,
+    delay_starts: np.ndarray,
+    names: list[str],
+    categories: list[str],
+    types: list[str],
+    actions: list[str],
+    comments: list[str],
+    leg_names: list[str],
+    activities: list[str],
+    operation_classes: list[str],
+) -> xr.Dataset:
+    """Build the master schedule Dataset from the columns of :func:`_timeline_arrays`."""
+    # Create xarray Dataset
+    return xr.Dataset(
+        {
+            # CF coordinate variables
+            "time": (
+                ["obs"],
+                times,
+                {
+                    "standard_name": "time",
+                    "long_name": "activity start time (UTC)",
+                },
+            ),
+            "longitude": (
+                ["obs"],
+                lons,
+                {
+                    "standard_name": "longitude",
+                    "long_name": "ship longitude",
+                    "units": "degrees_east",
+                },
+            ),
+            "latitude": (
+                ["obs"],
+                lats,
+                {
+                    "standard_name": "latitude",
+                    "long_name": "ship latitude",
+                    "units": "degrees_north",
+                },
+            ),
+            "water_depth": (
+                ["obs"],
+                water_depths,
+                {
+                    "long_name": "water depth at operation location",
+                    "standard_name": "sea_floor_depth_below_sea_surface",
+                    "vocabulary": "http://vocab.nerc.ac.uk/collection/P07/current/CFV13N17/",
+                    "units": "m",
+                    "positive": "down",
+                    "axis": "Z",
+                    "_FillValue": -9999.0,
+                    "comment": "Available for point operations only, NaN for transits and line operations",
+                },
+            ),
+            "operation_depth": (
+                ["obs"],
+                operation_depths,
+                {
+                    "long_name": "target operation depth",
+                    "standard_name": "depth",
+                    "units": "m",
+                    "positive": "down",
+                    "axis": "Z",
+                    "_FillValue": -9999.0,
+                    "comment": "Target depth for operation (e.g., CTD cast depth), NaN if not specified",
+                },
+            ),
+            # Schedule metadata
+            "name": (
+                ["obs"],
+                names,
+                {
+                    "long_name": "activity identifier",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "category": (
+                ["obs"],
+                categories,
+                {
+                    "long_name": "activity category",
+                    "flag_values": "point_operation line_operation area_operation transit other",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "type": (
+                ["obs"],
+                types,
+                {
+                    "long_name": "specific type of activity",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "action": (
+                ["obs"],
+                actions,
+                {
+                    "long_name": "specific action or method",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "comment": (
+                ["obs"],
+                comments,
+                {
+                    "long_name": "activity comments",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "leg_assignment": (
+                ["obs"],
+                leg_names,
+                {
+                    "long_name": "cruise leg identifier",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "duration": (
+                ["obs"],
+                durations,
+                {
+                    "long_name": "activity duration (actual: end_time - time)",
+                    "units": "minute",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "planned_duration": (
+                ["obs"],
+                planned_durations,
+                {
+                    "long_name": "planned activity duration",
+                    "units": "minute",
+                    "comment": (
+                        "From the planning rules. Differs from duration "
+                        "for a transit set by transit_minutes or "
+                        "shortened by a negative delay_start, and for "
+                        "a record a negative delay_start shortened"
+                    ),
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "duration_fill_flag": (
+                ["obs"],
+                fill_flags,
+                {
+                    "long_name": "duration is the fill value",
+                    "flag_values": np.array([0, 1], dtype=np.int8),
+                    "flag_meanings": "duration_stated_or_computed duration_fill_value",
+                    "comment": (
+                        "1: no duration was stated or computable (missing "
+                        "duration or depth, or no rule for the operation "
+                        "type); duration is the fill value "
+                        f"{DEFAULT_MOORING_DURATION_MIN:.0f} minutes"
+                    ),
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "delay_start": (
+                ["obs"],
+                delay_starts,
+                {
+                    "long_name": "delay_start_minutes of the operation (as configured)",
+                    "units": "minute",
+                    "comment": (
+                        "Positive: the 'Waiting before' row just "
+                        "before this operation. Negative: taken off "
+                        "the transit into it, then the operation "
+                        "before. NaN for rows without a delay "
+                        "(transits, buffers, waits)"
+                    ),
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "vessel_speed": (
+                ["obs"],
+                vessel_speeds,
+                {
+                    "long_name": "vessel speed",
+                    "units": "knot",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            "distance_to_next": (
+                ["obs"],
+                distances_to_next,
+                {
+                    "long_name": "distance to next waypoint",
+                    "units": "nautical_mile",
+                    "coordinates": "time latitude longitude water_depth",
+                },
+            ),
+            # Start/end coordinates for line operations (NaN for other activities)
+            "start_latitude": (
+                ["obs"],
+                start_lats,
+                {
+                    "standard_name": "latitude",
+                    "long_name": "line operation start latitude",
+                    "units": "degrees_north",
+                    "coordinates": "time latitude longitude",
+                    "_FillValue": np.nan,
+                },
+            ),
+            "start_longitude": (
+                ["obs"],
+                start_lons,
+                {
+                    "standard_name": "longitude",
+                    "long_name": "line operation start longitude",
+                    "units": "degrees_east",
+                    "coordinates": "time latitude longitude",
+                    "_FillValue": np.nan,
+                },
+            ),
+            "end_latitude": (
+                ["obs"],
+                end_lats,
+                {
+                    "standard_name": "latitude",
+                    "long_name": "line operation end latitude",
+                    "units": "degrees_north",
+                    "coordinates": "time latitude longitude",
+                    "_FillValue": np.nan,
+                },
+            ),
+            "end_longitude": (
+                ["obs"],
+                end_lons,
+                {
+                    "standard_name": "longitude",
+                    "long_name": "line operation end longitude",
+                    "units": "degrees_east",
+                    "coordinates": "time latitude longitude",
+                    "_FillValue": np.nan,
+                },
+            ),
+            # Additional ActivityRecord fields kept for the round trip
+            "exit_latitude": (
+                ["obs"],
+                exit_lats,
+                {
+                    "standard_name": "latitude",
+                    "long_name": "exit latitude",
+                    "units": "degrees_north",
+                    "description": "Latitude where activity ends (for line operations)",
+                },
+            ),
+            "exit_longitude": (
+                ["obs"],
+                exit_lons,
+                {
+                    "standard_name": "longitude",
+                    "long_name": "exit longitude",
+                    "units": "degrees_east",
+                    "description": "Longitude where activity ends (for line operations)",
+                },
+            ),
+            "end_time": (
+                ["obs"],
+                end_times,
+                {
+                    "standard_name": "time",
+                    "long_name": "activity end time (UTC)",
+                },
+            ),
+            "distance": (
+                ["obs"],
+                dist_nms,
+                {
+                    "long_name": "activity distance",
+                    "units": "nautical_mile",
+                    "description": "Distance associated with this activity (transit or operation distance)",
+                },
+            ),
+            "activity": (
+                ["obs"],
+                activities,
+                {
+                    "long_name": "raw activity type",
+                    "description": "Original activity type from cruise configuration",
+                },
+            ),
+            "operation_class": (
+                ["obs"],
+                operation_classes,
+                {
+                    "long_name": "operation implementation class",
+                    "description": "Implementation class (PointOperation, LineOperation, etc.)",
+                },
+            ),
+        }
+    )

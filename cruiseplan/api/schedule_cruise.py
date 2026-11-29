@@ -157,23 +157,7 @@ def schedule(
     cruise = CruiseInstance(config_path)
     record_source_config(cruise.config, config_path)
 
-    # Handle specific leg processing if requested
-    target_legs = cruise.runtime_legs
-    if leg:
-        target_legs = [
-            runtime_leg
-            for runtime_leg in cruise.runtime_legs
-            if runtime_leg.name == leg
-        ]
-        if not target_legs:
-            raise ConfigError(f"Leg '{leg}' not found in cruise configuration")
-        logger.info(f"Processing specific leg: {leg}")
-
-    if not target_legs:
-        raise ConfigError("No legs found in cruise configuration")
-
-    # Generate timeline for specified legs
-    timeline = generate_timeline(cruise, legs=target_legs)
+    timeline = generate_timeline(cruise, legs=_target_legs(cruise, leg))
 
     if not timeline:
         raise CruisePlanError("Failed to generate timeline")
@@ -202,72 +186,31 @@ def schedule(
     # Parse format list
     formats = _parse_schedule_formats(format, derive_netcdf)
 
-    # Import generator helpers
-
+    png_options = {
+        "bathy_source": bathy_source,
+        "bathy_dir": bathy_dir,
+        "bathy_stride": bathy_stride,
+        "figsize": tuple(figsize) if isinstance(figsize, list) else figsize,
+        "bathy_contours": bathy_contours,
+        "lat_bounds": lat_bounds,
+        "lon_bounds": lon_bounds,
+        "no_ports": no_ports,
+        "no_title": no_title,
+        "no_labels": no_labels,
+        "no_legend": no_legend,
+        "max_depth": max_depth,
+        "include_eez": include_eez,
+    }
     generated_files = []
-
-    # Generate each requested format
     for fmt in formats:
-        if fmt == "html":
-            output_file = generate_html_format(
-                cruise.config, timeline, output_dir_path, base_name
-            )
-            if output_file:
-                generated_files.append(output_file)
-
-        elif fmt == "latex":
-            output_file = generate_latex_format(
-                cruise.config, timeline, output_dir_path, base_name
-            )
-            if output_file:
-                generated_files.append(output_file)
-
-        elif fmt == "csv":
-            output_file = generate_csv_format(
-                cruise.config, timeline, output_dir_path, base_name
-            )
-            if output_file:
-                generated_files.append(output_file)
-
-        elif fmt == "netcdf":
-            output_file = generate_netcdf_format(
-                cruise.config, timeline, output_dir_path, base_name
-            )
-            if output_file:
-                generated_files.append(output_file)
-
-        elif fmt == "netcdf_specialized" and derive_netcdf:
-            specialized_files = generate_specialized_netcdf(
-                cruise.config, timeline, output_dir_path
-            )
-            generated_files.extend(specialized_files)
-
-        elif fmt == "png":
-            output_file = generate_png_format(
-                cruise,
-                timeline,
-                output_dir_path,
-                base_name,
-                bathy_source,
-                bathy_dir,
-                bathy_stride,
-                tuple(figsize) if isinstance(figsize, list) else figsize,
-                bathy_contours=bathy_contours,
-                lat_bounds=lat_bounds,
-                lon_bounds=lon_bounds,
-                no_ports=no_ports,
-                no_title=no_title,
-                no_labels=no_labels,
-                no_legend=no_legend,
-                suffix="schedule",
-                max_depth=max_depth,
-                include_eez=include_eez,
-            )
-            if output_file:
-                generated_files.append(output_file)
-
-        else:
+        if fmt == "netcdf_specialized" and not derive_netcdf:
             logger.warning(f"Format '{fmt}' not supported or generator not available")
+            continue
+        generated_files.extend(
+            _write_format(
+                fmt, cruise, timeline, output_dir_path, base_name, png_options
+            )
+        )
 
     if generated_files:
         logger.info(
@@ -285,3 +228,59 @@ def schedule(
             },
         )
     raise CruisePlanError("Schedule generation failed: No output files were created")
+
+
+def _target_legs(cruise: CruiseInstance, leg: str | None) -> list:
+    """Return the legs to schedule: all of them, or the one named *leg*."""
+    target_legs = cruise.runtime_legs
+    if leg:
+        target_legs = [
+            runtime_leg
+            for runtime_leg in cruise.runtime_legs
+            if runtime_leg.name == leg
+        ]
+        if not target_legs:
+            raise ConfigError(f"Leg '{leg}' not found in cruise configuration")
+        logger.info(f"Processing specific leg: {leg}")
+    if not target_legs:
+        raise ConfigError("No legs found in cruise configuration")
+    return target_legs
+
+
+def _write_format(
+    fmt: str,
+    cruise: CruiseInstance,
+    timeline: list,
+    output_dir_path: Path,
+    base_name: str,
+    png_options: dict,
+) -> list[Path]:
+    """Write the schedule in one format; return the files written."""
+    if fmt == "netcdf_specialized":
+        return generate_specialized_netcdf(cruise.config, timeline, output_dir_path)
+    if fmt == "png":
+        options = dict(png_options)
+        output_file = generate_png_format(
+            cruise,
+            timeline,
+            output_dir_path,
+            base_name,
+            options.pop("bathy_source"),
+            options.pop("bathy_dir"),
+            options.pop("bathy_stride"),
+            options.pop("figsize"),
+            suffix="schedule",
+            **options,
+        )
+        return [output_file] if output_file else []
+    writer = {
+        "html": generate_html_format,
+        "latex": generate_latex_format,
+        "csv": generate_csv_format,
+        "netcdf": generate_netcdf_format,
+    }.get(fmt)
+    if writer is None:
+        logger.warning(f"Format '{fmt}' not supported or generator not available")
+        return []
+    output_file = writer(cruise.config, timeline, output_dir_path, base_name)
+    return [output_file] if output_file else []

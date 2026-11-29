@@ -475,86 +475,99 @@ def resolve_port_reference(
         return port_ref
 
     if isinstance(port_ref, dict):
-        # User-defined port override
-        try:
-            return PointDefinition(**port_ref)
-        except ValidationError as e:
-            # Convert Pydantic validation error to more user-friendly message
-            missing_fields = [
-                error["loc"][0] for error in e.errors() if error["type"] == "missing"
-            ]
+        return _port_from_dict(port_ref)
+    if isinstance(port_ref, str) and port_ref.lower().startswith("port_"):
+        return _port_from_catalogs(port_ref, port_catalog)
+    if isinstance(port_ref, str):
+        return _port_from_name(port_ref)
+    raise ValueError(f"Invalid port reference type: {type(port_ref)}")
 
-            if missing_fields:
-                raise ValueError(
-                    f"Port dictionary missing required fields: {', '.join(missing_fields)}"
-                ) from e
-            # Re-raise original validation error for other types of validation issues
-            raise ValueError(str(e)) from e
 
-    elif isinstance(port_ref, str):
-        if port_ref.lower().startswith("port_"):
-            # Check local catalog first, then global port registry
-            port_key = port_ref.lower()
+def _port_from_dict(port_ref: dict[str, Any]) -> PointDefinition:
+    """Return a user-defined port from its dictionary."""
+    # User-defined port override
+    try:
+        return PointDefinition(**port_ref)
+    except ValidationError as e:
+        # Convert Pydantic validation error to more user-friendly message
+        missing_fields = [
+            error["loc"][0] for error in e.errors() if error["type"] == "missing"
+        ]
 
-            # Check local catalog first (prefer exact key, then lowercase fallback)
-            if port_catalog:
-                catalog_port = None
-                if port_ref in port_catalog:
-                    catalog_port = port_catalog[port_ref]
-                elif port_key in port_catalog:
-                    catalog_port = port_catalog[port_key]
-
-                if catalog_port is not None:
-                    if isinstance(catalog_port, PointDefinition):
-                        return catalog_port
-                    if isinstance(catalog_port, dict):
-                        return PointDefinition(**catalog_port)
-                    raise ValueError(
-                        f"Unexpected type in port catalog: {type(catalog_port)}"
-                    )
-
-            # Fall back to global port registry
-            if port_key in GLOBAL_PORTS:
-                port_data = GLOBAL_PORTS[port_key].copy()
-                return PointDefinition(**port_data)
-            available_ports = list(GLOBAL_PORTS.keys())
-            if port_catalog:
-                available_ports.extend(port_catalog.keys())
+        if missing_fields:
             raise ValueError(
-                f"Port reference '{port_ref}' not found in catalog or global registry. "
-                f"Available ports: {', '.join(available_ports)}"
-            )
-        # Try reverse lookup: display name -> port reference
-        # Look for port where display name starts with port_ref (before comma)
-        for port_id, port_data in GLOBAL_PORTS.items():
-            display_name = port_data.get("display_name", "")
-            port_name = port_data.get("name", "")
-            # Match if port_ref matches the display name up to comma, or the name field
-            if display_name.split(",")[0].strip() == port_ref or port_name == port_ref:
-                return PointDefinition(
-                    name=port_id,  # Use the port_id (e.g. port_halifax) as the canonical name
-                    latitude=port_data["latitude"],
-                    longitude=port_data["longitude"],
-                    display_name=display_name,
-                    comment=port_data.get("comment", ""),
-                )
+                f"Port dictionary missing required fields: {', '.join(missing_fields)}"
+            ) from e
+        # Re-raise original validation error for other types of validation issues
+        raise ValueError(str(e)) from e
 
-        # Simple string port name (backward compatibility)
-        warnings.warn(
-            f"Port reference '{port_ref}' should use 'port_' prefix for global ports "
-            "or be defined as a complete PointDefinition. "
-            "Creating basic port with name only.",
-            UserWarning,
-            stacklevel=3,
-        )
-        return PointDefinition(
-            name=port_ref,
-            latitude=0.0,  # Placeholder - needs enrichment
-            longitude=0.0,  # Placeholder - needs enrichment
-            comment=f"Basic port '{port_ref}' - coordinates need enrichment",
-        )
-    else:
-        raise ValueError(f"Invalid port reference type: {type(port_ref)}")
+
+def _port_from_catalogs(
+    port_ref: str, port_catalog: dict[str, Any] | None
+) -> PointDefinition:
+    """Return a ``port_`` reference from the local catalog or the global registry."""
+    # Check local catalog first, then global port registry
+    port_key = port_ref.lower()
+
+    # Check local catalog first (prefer exact key, then lowercase fallback)
+    if port_catalog:
+        catalog_port = None
+        if port_ref in port_catalog:
+            catalog_port = port_catalog[port_ref]
+        elif port_key in port_catalog:
+            catalog_port = port_catalog[port_key]
+
+        if catalog_port is not None:
+            if isinstance(catalog_port, PointDefinition):
+                return catalog_port
+            if isinstance(catalog_port, dict):
+                return PointDefinition(**catalog_port)
+            raise ValueError(f"Unexpected type in port catalog: {type(catalog_port)}")
+
+    # Fall back to global port registry
+    if port_key in GLOBAL_PORTS:
+        port_data = GLOBAL_PORTS[port_key].copy()
+        return PointDefinition(**port_data)
+    available_ports = list(GLOBAL_PORTS.keys())
+    if port_catalog:
+        available_ports.extend(port_catalog.keys())
+    raise ValueError(
+        f"Port reference '{port_ref}' not found in catalog or global registry. "
+        f"Available ports: {', '.join(available_ports)}"
+    )
+
+
+def _port_from_name(port_ref: str) -> PointDefinition:
+    """Return a port by its display name, or a placeholder port for an unknown name."""
+    # Try reverse lookup: display name -> port reference
+    # Look for port where display name starts with port_ref (before comma)
+    for port_id, port_data in GLOBAL_PORTS.items():
+        display_name = port_data.get("display_name", "")
+        port_name = port_data.get("name", "")
+        # Match if port_ref matches the display name up to comma, or the name field
+        if display_name.split(",")[0].strip() == port_ref or port_name == port_ref:
+            return PointDefinition(
+                name=port_id,  # Use the port_id (e.g. port_halifax) as the canonical name
+                latitude=port_data["latitude"],
+                longitude=port_data["longitude"],
+                display_name=display_name,
+                comment=port_data.get("comment", ""),
+            )
+
+    # Simple string port name (backward compatibility)
+    warnings.warn(
+        f"Port reference '{port_ref}' should use 'port_' prefix for global ports "
+        "or be defined as a complete PointDefinition. "
+        "Creating basic port with name only.",
+        UserWarning,
+        stacklevel=4,
+    )
+    return PointDefinition(
+        name=port_ref,
+        latitude=0.0,  # Placeholder - needs enrichment
+        longitude=0.0,  # Placeholder - needs enrichment
+        comment=f"Basic port '{port_ref}' - coordinates need enrichment",
+    )
 
 
 def get_available_ports() -> dict[str, str]:

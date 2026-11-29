@@ -398,108 +398,36 @@ class LaTeXGenerator:
         self, timeline: list[ActivityRecord]
     ) -> list[dict[str, str]]:
         """Extract work days summary rows from a timeline (used for both single and multi-leg)."""
-        summary_rows = []
-
-        # Use scheduler statistics instead of manual calculations
-
         stats = calculate_timeline_statistics(timeline)
-
-        # Transit durations from scheduler statistics
         transit_within_area_h = stats["within_area_transits"]["total_duration_h"]
         transit_to_area_h = stats["port_transits_to_area"]["total_duration_h"]
         transit_from_area_h = stats["port_transits_from_area"]["total_duration_h"]
+        operations = [
+            r for r in timeline if r.activity not in ["Port_Departure", "Port_Arrival"]
+        ]
 
-        # --- Build Summary Rows ---
-
-        # 1. Navigation Transit (To Area)
+        summary_rows = []
         if transit_to_area_h > 0:
-            # Find first operational activity (non-port) as working area destination
-            first_operation = next(
-                (
-                    activity
-                    for activity in timeline
-                    if activity.activity not in ["Port_Departure", "Port_Arrival"]
-                ),
-                None,
-            )
-            destination = first_operation.label if first_operation else "working area"
-
+            # The first operational activity (non-port) is the destination
+            destination = operations[0].label if operations else "working area"
             summary_rows.append(
-                {
-                    "area": "",  # Area will be populated by caller for multi-leg
-                    "activity": "Transit to area",
-                    "duration_h": "",  # No operation duration
-                    "transit_h": f"{transit_to_area_h:.1f}",
-                    "notes": f"Departure port to {destination}",
-                }
+                _summary_row(
+                    "Transit to area",
+                    transit_h=f"{transit_to_area_h:.1f}",
+                    notes=f"Departure port to {destination}",
+                )
             )
+        for (kind, op_type), activities in _science_groups(timeline).items():
+            summary_rows.append(_science_row(kind, op_type, activities))
 
-        # 2. Discover and process all scientific operations dynamically
-        # Group science records by (kind, op_type); ports, transits and
-        # buffers are reported separately. CTD casts and generic stations
-        # are one group.
-        operation_groups = {}
-        for activity in timeline:
-            if not activity.is_science:
-                continue
-            op_type = activity.op_type
-            if activity.kind == "station" and (op_type or "").lower() in {
-                "ctd",
-                "station",
-                "",
-            }:
-                op_type = "station"
-            key = (activity.kind, op_type)
-            if key not in operation_groups:
-                operation_groups[key] = []
-            operation_groups[key].append(activity)
-
-        # Create summary rows for each operation type
-        for (kind, op_type), activities in operation_groups.items():
-            if not activities:
-                continue
-
-            total_duration_h = sum(a.duration_minutes for a in activities) / 60.0
-            count = len(activities)
-
-            # Determine activity name and notes based on operation class and type
-            if kind == "mooring":
-                activity_name = "Mooring Operations"
-                notes = f"{count} operations"
-            elif kind == "line":
-                activity_name = "Scientific Surveys"
-                total_distance_nm = sum(a.dist_nm for a in activities)
-                notes = f"{count} surveys, {total_distance_nm:.1f} nm"
-            elif kind == "area":
-                activity_name = "Area Survey Operations"
-                notes = f"{count} survey areas"
-            elif op_type == "station":
-                activity_name = "CTD/Station Operations"
-                notes = f"{count} stations"
-            else:
-                activity_name = f"{(op_type or 'station').title()} Operations"
-                notes = f"{count} operations"
-
-            summary_rows.append(
-                {
-                    "area": "",  # Area will be populated by caller for multi-leg
-                    "activity": activity_name,
-                    "duration_h": f"{total_duration_h:.1f}",
-                    "transit_h": "",  # No transit time for this row
-                    "notes": notes,
-                }
-            )
-
-        # 6. Within-area navigation transits (counted as operation time)
+        # Within-area navigation transits (counted as operation time)
         if transit_within_area_h > 0:
             summary_rows.append(
-                {
-                    "area": "",  # Area will be populated by caller for multi-leg
-                    "activity": "Within-area transits",
-                    "duration_h": f"{transit_within_area_h:.1f}",
-                    "transit_h": "",  # No transit time, this is operation time
-                    "notes": "Navigation within working areas",
-                }
+                _summary_row(
+                    "Within-area transits",
+                    duration_h=f"{transit_within_area_h:.1f}",
+                    notes="Navigation within working areas",
+                )
             )
 
         # Waiting (wait rows) and contingency (buffers): the rest of the
@@ -508,35 +436,23 @@ class LaTeXGenerator:
         remainder_h = timeline_minutes(timeline) / 60.0 - listed_h
         if remainder_h >= 0.05:
             summary_rows.append(
-                {
-                    "area": "",
-                    "activity": "Waiting and contingency",
-                    "duration_h": f"{remainder_h:.1f}",
-                    "transit_h": "",
-                    "notes": "Waits before the leg and operations; buffer time",
-                }
+                _summary_row(
+                    "Waiting and contingency",
+                    duration_h=f"{remainder_h:.1f}",
+                    notes="Waits before the leg and operations; buffer time",
+                )
             )
 
-        # 7. Navigation Transit (From Area)
         if transit_from_area_h > 0:
-            # Find last operational activity (non-port) as working area origin
-            last_operation = None
-            for activity in reversed(timeline):
-                if activity.activity not in ["Port_Departure", "Port_Arrival"]:
-                    last_operation = activity
-                    break
-            origin = last_operation.label if last_operation else "working area"
-
+            # The last operational activity (non-port) is the origin
+            origin = operations[-1].label if operations else "working area"
             summary_rows.append(
-                {
-                    "area": "",  # Area will be populated by caller for multi-leg
-                    "activity": "Transit from area",
-                    "duration_h": "",  # No operation duration
-                    "transit_h": f"{transit_from_area_h:.1f}",
-                    "notes": f"{origin} to arrival port",
-                }
+                _summary_row(
+                    "Transit from area",
+                    transit_h=f"{transit_from_area_h:.1f}",
+                    notes=f"{origin} to arrival port",
+                )
             )
-
         return summary_rows
 
     def generate_letsgo_table(
@@ -586,253 +502,16 @@ class LaTeXGenerator:
         """
         # Filter out transits for cleaner output (like MATLAB version)
         station_records = [r for r in records if r.activity != "Transit"]
-
-        # Generate TeX content with table breaking support
-        table_sections = []  # Store table sections for breaking long tables
-        current_table_lines = []
-        line_count = 0
-        max_lines_per_table = 36
-
-        # Track current date for potential break points
-        current_date = None
-        potential_break_points = []  # Store indices where we could break at date changes
-
-        # First print the date
-        if station_records:
-            first_time = self._round_time_to_10min(station_records[0].start_time)
-            first_date = first_time.strftime("%d.%m.%Y")
-            first_day = first_time.strftime("%A")
-            date_line = f"\\rowcolor{{pink!40}}\\multicolumn{{2}}{{l}}{{\\textbf{{{first_date} {first_day}}}}} & & & & \\\\"
-            current_table_lines.append(date_line)
-            line_count += 1
-            current_date = first_time.date()
-
-        for i, record in enumerate(station_records):
-            # Date headers follow the printed (rounded) time
-            rounded_time = self._round_time_to_10min(record.start_time)
-            if rounded_time.date() != current_date:
-                current_date = rounded_time.date()
-                date_str = rounded_time.strftime("%d.%m.%Y")
-                day_str = rounded_time.strftime("%A")
-
-                # Check if we need to break the table before adding this date
-                if line_count > max_lines_per_table:
-                    # Break the table here - save current table and start new one
-                    table_sections.append(current_table_lines)
-                    current_table_lines = []
-                    line_count = 0
-                    potential_break_points = []
-
-                # Mark this as a potential break point for future use
-                potential_break_points.append((len(current_table_lines), line_count))
-
-                date_line = f"\\rowcolor{{pink!40}}\\multicolumn{{2}}{{l}}{{\\textbf{{{date_str} {day_str}}}}} & & & & \\\\"
-                current_table_lines.append(date_line)
-                line_count += 1
-
-            # Time and position
-            time_str = rounded_time.strftime("%H:%M")
-
-            # Use entry coordinates from NetCDF data
-            lat_str, lon_str = self._format_lat_lon_dms(
-                record.entry_lat, record.entry_lon
-            )
-            position = f"{time_str} & {lat_str}\\quad{lon_str}"
-
-            # Lines and areas also print their exit position
-            is_line_operation = record.kind in {"line", "area"}
-
-            # Water depth column for point operations other than ports/waypoints
-            is_station = _is_station_record(record)
-
-            if (
-                is_station
-                and record.water_depth_m is not None
-                and not np.isnan(record.water_depth_m)
-            ):
-                water_depth = _positive_depth(record.water_depth_m)
-                if water_depth == DEFAULT_DEPTH:
-                    depth_str = " & fill"
-                else:
-                    depth_str = f" & {water_depth:4.0f} m"
-            else:
-                depth_str = " &       "
-
-            # Add midrule before each new activity (except the first one)
-            if i > 0:
-                current_table_lines.append("\\midrule")
-                line_count += 1
-
-            # Station name/label and comment
-            station_name = self._escape_latex_text(record.label)
-            comment = self._escape_latex_text(getattr(record, "comment", "") or "")
-
-            if is_line_operation:
-                # For line operations: show start position with operation distance on same line
-                operation_distance = getattr(record, "dist_nm", 0.0)
-                if operation_distance > 0.5:
-                    distance_str = f"{operation_distance:.1f} nm"
-                else:
-                    distance_str = ""
-
-                current_table_lines.append(
-                    f"{position}{depth_str} & {distance_str} & {station_name} & {comment} \\\\"
-                )
-                line_count += 1
-
-                # Show end position on next line (without time)
-                exit_lat_str, exit_lon_str = self._format_lat_lon_dms(
-                    record.exit_lat, record.exit_lon
-                )
-                current_table_lines.append(
-                    f"  & {exit_lat_str}\\quad{exit_lon_str} &        & &  &  \\\\"
-                )
-                line_count += 1
-
-                # Add repositioning distance to next activity if > 0.5 nm
-                transit_dist = record.transit_dist_nm or 0.0
-                if transit_dist > 0.5:
-                    current_table_lines.append(
-                        f" &                       "
-                        f"&        & +{transit_dist:.1f} nm &  \\\\"
-                    )
-                    line_count += 1
-            else:
-                # For point operations: show normally
-                current_table_lines.append(
-                    f"{position}{depth_str} & & {station_name} & {comment} \\\\"
-                )
-                line_count += 1
-
-                # Add transit distance to next station if > 0.5 nm
-                transit_dist = record.transit_dist_nm or 0.0
-                if transit_dist > 0.5:
-                    current_table_lines.append(
-                        f" &                       "
-                        f"&        & +{transit_dist:.1f} nm &  \\\\"
-                    )
-                    line_count += 1
-
-        # Add the final table section
-        if current_table_lines:
-            table_sections.append(current_table_lines)
-
-        # If no sections were created (table is <= 36 lines), use all lines as single table
-        if not table_sections:
-            table_sections = [current_table_lines]
-
-        # Generate multiple table content sections
-        table_contents = []
-        for section_lines in table_sections:
-            table_content = "\n".join(section_lines)
-            table_contents.append(table_content)
-
-        # Create new title format: "MSM142 - Workplan XX" and date range
-        # Use provided cruise title or extract from cruise name
-        if cruise_title:
-            main_cruise_name = cruise_title
-        else:
-            # Extract cruise name and clean it up as fallback
-            base_cruise_name = cruise_name
-
-            # Remove various suffixes
-            suffixes_to_remove = [
-                " schedule forecast",
-                "schedule forecast",
-                " schedule",
-                "schedule",
-            ]
-            for suffix in suffixes_to_remove:
-                if suffix in base_cruise_name.lower():
-                    # Case-insensitive removal
-                    idx = base_cruise_name.lower().find(suffix.lower())
-                    if idx >= 0:
-                        base_cruise_name = (
-                            base_cruise_name[:idx]
-                            + base_cruise_name[idx + len(suffix) :]
-                        )
-                        break
-
-            # Replace underscores with spaces and clean up
-            base_cruise_name = base_cruise_name.replace("_", " ").strip()
-
-            # Extract just the cruise identifier (e.g., "MSM142" from "MSM142 StJohns")
-            cruise_parts = base_cruise_name.split()
-            main_cruise_name = cruise_parts[0] if cruise_parts else base_cruise_name
-
-        # Use provided workplan number or default
+        table_contents = [
+            "\n".join(section_lines)
+            for section_lines in self._letsgo_sections(station_records)
+        ]
+        main_cruise_name = cruise_title or _cruise_identifier(cruise_name)
         workplan_num = workplan_number if workplan_number else "01"
-
-        # Calculate date range from records
-        if station_records:
-            start_date = self._round_time_to_10min(station_records[0].start_time)
-            end_date = self._round_time_to_10min(station_records[-1].start_time)
-
-            # Format dates for title using portable day formatting
-            start_str = str(start_date.day)  # Day without leading zero
-            end_str = str(end_date.day)  # Day without leading zero
-            month_year = end_date.strftime("%B %Y")  # Full month name and year
-
-            date_range = f"{start_str}--{end_str} {month_year}"
-        else:
-            date_range = ""
-
-        # Handle logo inclusion
-        logo_header = ""
-        logo_packages = ""
-
-        if logo_path:
-            # Resolve to absolute path so \includegraphics works regardless of
-            # where pdflatex is invoked (output dir differs from CWD at compile time).
-            logo_file = Path(logo_path).resolve()
-            if logo_file.exists():
-                logo_packages = "\\usepackage{graphicx}\n"
-                # Create header with logo and new title format
-                logo_header = f"""\\begin{{center}}
-\\includegraphics[width=0.3\\textwidth]{{{logo_file.as_posix()}}}\\\\[0.5cm]
-\\Large \\textbf{{{main_cruise_name} - Workplan {workplan_num}}}\\\\
-\\textbf{{{date_range}}}
-\\end{{center}}
-\\vspace{{0.5cm}}
-
-"""
-            else:
-                # Logo file doesn't exist, fall back to text title
-                logo_header = f"""\\section*{{\\textbf{{{main_cruise_name} - Workplan {workplan_num}}}}}
-\\textbf{{{date_range}}}
-
-"""
-        else:
-            # Try to find default logo
-            default_logos = [
-                "config/images/project_logo.png",
-                "config/images/project_logo.pdf",
-                "config/images/project_logo.jpg",
-                "config/images/institution_logo.png",
-                "config/images/institution_logo.pdf",
-                "config/images/institution_logo.jpg",
-            ]
-
-            for default_logo in default_logos:
-                logo_file = Path(default_logo).resolve()
-                if logo_file.exists():
-                    logo_packages = "\\usepackage{graphicx}\n"
-                    logo_header = f"""\\begin{{center}}
-\\includegraphics[width=0.3\\textwidth]{{{logo_file.as_posix()}}}\\\\[0.5cm]
-\\Large \\textbf{{{main_cruise_name} - Workplan {workplan_num}}}\\\\
-\\textbf{{{date_range}}}
-\\end{{center}}
-\\vspace{{0.5cm}}
-
-"""
-                    break
-            else:
-                # No logo found, use text title
-                logo_header = f"""\\section*{{\\textbf{{{main_cruise_name} - Workplan {workplan_num}}}}}
-\\textbf{{{date_range}}}
-
-"""
-
+        date_range = self._letsgo_date_range(station_records)
+        logo_packages, logo_header = _letsgo_header(
+            _letsgo_logo(logo_path), main_cruise_name, workplan_num, date_range
+        )
         if anchor_note:
             logo_header += (
                 f"\\noindent\\textit{{{self._escape_latex_text(anchor_note)}}}\n\n"
@@ -840,7 +519,7 @@ class LaTeXGenerator:
 
         # Generate table blocks for each section
         table_blocks = []
-        for _i, table_content in enumerate(table_contents):
+        for table_content in table_contents:
             table_block = f"""\\begin{{table}}[htbp]
 \\begin{{tabular}}{{lllllp{{2in}}}}
 \\toprule
@@ -876,6 +555,109 @@ Time & Position & Depth & Distance & Station & Comment \\\\
 \\end{{document}}
 """
 
+    def _letsgo_sections(
+        self, station_records: list[ActivityRecord]
+    ) -> list[list[str]]:
+        """
+        Rows of the letsgo table, in sections of about 36 lines.
+
+        A section breaks only before a date line, once it has more than 36 lines.
+        """
+        table_sections: list[list[str]] = []
+        current_table_lines: list[str] = []
+        line_count = 0
+        max_lines_per_table = 36
+        current_date = None
+        for i, record in enumerate(station_records):
+            # Date headers follow the printed (rounded) time
+            rounded_time = self._round_time_to_10min(record.start_time)
+            if rounded_time.date() != current_date:
+                if current_date is not None and line_count > max_lines_per_table:
+                    # Break the table here - save current table and start new one
+                    table_sections.append(current_table_lines)
+                    current_table_lines = []
+                    line_count = 0
+                current_date = rounded_time.date()
+                date_str = rounded_time.strftime("%d.%m.%Y")
+                day_str = rounded_time.strftime("%A")
+                date_line = f"\\rowcolor{{pink!40}}\\multicolumn{{2}}{{l}}{{\\textbf{{{date_str} {day_str}}}}} & & & & \\\\"
+                current_table_lines.append(date_line)
+                line_count += 1
+            lines = self._letsgo_record_lines(record, rounded_time, first=i == 0)
+            current_table_lines.extend(lines)
+            line_count += len(lines)
+
+        # Add the final table section
+        if current_table_lines:
+            table_sections.append(current_table_lines)
+        # An empty table is one section with no rows
+        return table_sections or [current_table_lines]
+
+    def _letsgo_record_lines(
+        self, record: ActivityRecord, rounded_time: datetime, *, first: bool
+    ) -> list[str]:
+        """Rows of one record: its position, an exit position for lines and areas, and the distance to the next."""
+        lines: list[str] = []
+        time_str = rounded_time.strftime("%H:%M")
+        lat_str, lon_str = self._format_lat_lon_dms(record.entry_lat, record.entry_lon)
+        position = f"{time_str} & {lat_str}\\quad{lon_str}"
+
+        # Water depth column for point operations other than ports/waypoints
+        if (
+            _is_station_record(record)
+            and record.water_depth_m is not None
+            and not np.isnan(record.water_depth_m)
+        ):
+            water_depth = _positive_depth(record.water_depth_m)
+            if water_depth == DEFAULT_DEPTH:
+                depth_str = " & fill"
+            else:
+                depth_str = f" & {water_depth:4.0f} m"
+        else:
+            depth_str = " &       "
+
+        # Add midrule before each new activity (except the first one)
+        if not first:
+            lines.append("\\midrule")
+
+        station_name = self._escape_latex_text(record.label)
+        comment = self._escape_latex_text(getattr(record, "comment", "") or "")
+
+        if record.kind in {"line", "area"}:
+            # Lines and areas: start position with the operation distance, then the exit position
+            operation_distance = getattr(record, "dist_nm", 0.0)
+            distance_str = (
+                f"{operation_distance:.1f} nm" if operation_distance > 0.5 else ""
+            )
+            lines.append(
+                f"{position}{depth_str} & {distance_str} & {station_name} & {comment} \\\\"
+            )
+            exit_lat_str, exit_lon_str = self._format_lat_lon_dms(
+                record.exit_lat, record.exit_lon
+            )
+            lines.append(
+                f"  & {exit_lat_str}\\quad{exit_lon_str} &        & &  &  \\\\"
+            )
+        else:
+            lines.append(f"{position}{depth_str} & & {station_name} & {comment} \\\\")
+
+        # Distance to the next activity if > 0.5 nm
+        transit_dist = record.transit_dist_nm or 0.0
+        if transit_dist > 0.5:
+            lines.append(
+                f" &                       &        & +{transit_dist:.1f} nm &  \\\\"
+            )
+        return lines
+
+    def _letsgo_date_range(self, station_records: list[ActivityRecord]) -> str:
+        """Day range of the table for its title, e.g. ``3--5 March 2026``."""
+        if not station_records:
+            return ""
+        start_date = self._round_time_to_10min(station_records[0].start_time)
+        end_date = self._round_time_to_10min(station_records[-1].start_time)
+        # Day without leading zero; full month name and year
+        return f"{start_date.day}--{end_date.day} {end_date.strftime('%B %Y')}"
+
     def _escape_latex_text(self, text: str) -> str:
         """Escape LaTeX special characters in text."""
         return (
@@ -887,92 +669,6 @@ Time & Position & Depth & Distance & Station & Comment \\\\
             .replace("{", "\\{")
             .replace("}", "\\}")
         )
-
-    def _get_original_station_coordinates(
-        self, station_name: str, config: CruiseConfig | None = None
-    ) -> tuple[float, float, bool]:
-        """
-        Get original station coordinates from cruise configuration.
-
-        Returns (lat, lon, found) where found indicates if station was found in config.
-        """
-        if config is None:
-            return 0.0, 0.0, False
-
-        try:
-            # Look for station in cruise configuration points
-            if hasattr(config, "points") and config.points:
-                for point in config.points:
-                    if (
-                        hasattr(point, "name")
-                        and point.name == station_name
-                        and hasattr(point, "latitude")
-                        and hasattr(point, "longitude")
-                    ):
-                        return float(point.latitude), float(point.longitude), True
-
-            # Also check legs->clusters->activities if no direct match
-            if hasattr(config, "legs") and config.legs:
-                for leg in config.legs:
-                    if hasattr(leg, "clusters") and leg.clusters:
-                        for cluster in leg.clusters:
-                            if hasattr(cluster, "activities") and cluster.activities:
-                                for activity_name in cluster.activities:
-                                    if activity_name == station_name:
-                                        # Found in cluster, now look for the point definition
-                                        for point in config.points:
-                                            if (
-                                                hasattr(point, "name")
-                                                and point.name == station_name
-                                            ):
-                                                return (
-                                                    float(point.latitude),
-                                                    float(point.longitude),
-                                                    True,
-                                                )
-
-        except Exception as e:  # noqa: BLE001 - best-effort lookup; falls back to timeline coordinates
-            logger.warning(
-                f"Error looking up original coordinates for {station_name}: {e}"
-            )
-
-        return 0.0, 0.0, False
-
-    def _verify_station_coordinates(
-        self, record: ActivityRecord, config: CruiseConfig | None = None
-    ) -> tuple[float, float, str]:
-        """
-        Verify station coordinates and return the correct ones to use.
-
-        Returns (lat, lon, note) where note indicates any coordinate discrepancies.
-        """
-        # For non-station activities, use the timeline coordinates
-        if record.activity not in ["Station", "Mooring"]:
-            return record.entry_lat, record.entry_lon, ""
-
-        # For stations, check against original configuration
-        orig_lat, orig_lon, found = self._get_original_station_coordinates(
-            record.label, config
-        )
-
-        if not found:
-            # Use timeline coordinates if no original found
-            return record.entry_lat, record.entry_lon, " (from timeline)"
-
-        # Check if coordinates match (within reasonable tolerance)
-        lat_diff = abs(orig_lat - record.entry_lat)
-        lon_diff = abs(orig_lon - record.entry_lon)
-
-        if lat_diff > 0.001 or lon_diff > 0.001:  # ~100m tolerance
-            # Coordinates differ - use original and add note
-            logger.warning(
-                f"Station {record.label}: coordinate mismatch. "
-                f"Original: {orig_lat:.6f}, {orig_lon:.6f} "
-                f"Timeline: {record.entry_lat:.6f}, {record.entry_lon:.6f}"
-            )
-            return orig_lat, orig_lon, " (corrected)"
-        # Coordinates match - use original
-        return orig_lat, orig_lon, ""
 
     def _round_time_to_10min(self, dt: datetime) -> datetime:
         """Round time to nearest 10 minutes like letsgo.m, carrying into the date."""
@@ -1123,3 +819,134 @@ def generate_latex_tables(
     files_created.append(work_days_file)
 
     return files_created
+
+
+_DEFAULT_LOGOS = (
+    "config/images/project_logo.png",
+    "config/images/project_logo.pdf",
+    "config/images/project_logo.jpg",
+    "config/images/institution_logo.png",
+    "config/images/institution_logo.pdf",
+    "config/images/institution_logo.jpg",
+)
+
+
+def _cruise_identifier(cruise_name: str) -> str:
+    """
+    Return the cruise identifier from a cruise name, e.g. ``MSM142`` from ``MSM142_StJohns schedule``.
+
+    Removes the first "schedule forecast" or "schedule" suffix, then takes
+    the first word.
+    """
+    base_cruise_name = cruise_name
+    for suffix in (" schedule forecast", "schedule forecast", " schedule", "schedule"):
+        idx = base_cruise_name.lower().find(suffix)
+        if idx >= 0:
+            base_cruise_name = (
+                base_cruise_name[:idx] + base_cruise_name[idx + len(suffix) :]
+            )
+            break
+    base_cruise_name = base_cruise_name.replace("_", " ").strip()
+    cruise_parts = base_cruise_name.split()
+    return cruise_parts[0] if cruise_parts else base_cruise_name
+
+
+def _letsgo_logo(logo_path: str | Path | None) -> Path | None:
+    """
+    Return the logo to print, as an absolute path, or None for a text title.
+
+    A given *logo_path* is used if it exists (else None); without one, the
+    first of the default logos under ``config/images/`` that exists. The path is
+    absolute so the LaTeX include works wherever pdflatex is run.
+    """
+    candidates = [logo_path] if logo_path else list(_DEFAULT_LOGOS)
+    for candidate in candidates:
+        logo_file = Path(candidate).resolve()
+        if logo_file.exists():
+            return logo_file
+    return None
+
+
+def _letsgo_header(
+    logo_file: Path | None, main_cruise_name: str, workplan_num: str, date_range: str
+) -> tuple[str, str]:
+    """Return the extra LaTeX packages and the title block, with the logo when there is one."""
+    if logo_file is None:
+        logo_header = f"""\\section*{{\\textbf{{{main_cruise_name} - Workplan {workplan_num}}}}}
+\\textbf{{{date_range}}}
+
+"""
+        return "", logo_header
+    logo_header = f"""\\begin{{center}}
+\\includegraphics[width=0.3\\textwidth]{{{logo_file.as_posix()}}}\\\\[0.5cm]
+\\Large \\textbf{{{main_cruise_name} - Workplan {workplan_num}}}\\\\
+\\textbf{{{date_range}}}
+\\end{{center}}
+\\vspace{{0.5cm}}
+
+"""
+    return "\\usepackage{graphicx}\n", logo_header
+
+
+def _summary_row(
+    activity: str, *, duration_h: str = "", transit_h: str = "", notes: str
+) -> dict[str, str]:
+    """Return one row of the work-days table; the caller fills ``area`` for multi-leg tables."""
+    return {
+        "area": "",
+        "activity": activity,
+        "duration_h": duration_h,
+        "transit_h": transit_h,
+        "notes": notes,
+    }
+
+
+def _science_groups(
+    timeline: list[ActivityRecord],
+) -> dict[tuple[str, str | None], list[ActivityRecord]]:
+    """
+    Group the science records by (kind, op_type), in order of first appearance.
+
+    Ports, transits and buffers are reported separately. CTD casts and generic
+    stations are one group, ``("station", "station")``.
+    """
+    groups: dict[tuple[str, str | None], list[ActivityRecord]] = {}
+    for activity in timeline:
+        if not activity.is_science:
+            continue
+        op_type = activity.op_type
+        if activity.kind == "station" and (op_type or "").lower() in {
+            "ctd",
+            "station",
+            "",
+        }:
+            op_type = "station"
+        groups.setdefault((activity.kind, op_type), []).append(activity)
+    return groups
+
+
+def _science_row(
+    kind: str, op_type: str | None, activities: list[ActivityRecord]
+) -> dict[str, str]:
+    """Return the work-days row of one group of science records."""
+    total_duration_h = sum(a.duration_minutes for a in activities) / 60.0
+    count = len(activities)
+    if kind == "mooring":
+        activity_name = "Mooring Operations"
+        notes = f"{count} operations"
+    elif kind == "line":
+        activity_name = "Scientific Surveys"
+        total_distance_nm = sum(a.dist_nm for a in activities)
+        notes = f"{count} surveys, {total_distance_nm:.1f} nm"
+    elif kind == "area":
+        activity_name = "Area Survey Operations"
+        notes = f"{count} survey areas"
+    elif op_type == "station":
+        activity_name = "CTD/Station Operations"
+        notes = f"{count} stations"
+    else:
+        activity_name = f"{(op_type or 'station').title()} Operations"
+        notes = f"{count} operations"
+    return _summary_row(
+        activity_name, duration_h=f"{total_duration_h:.1f}", notes=notes
+    )
