@@ -26,6 +26,13 @@ from cruiseplan.utils.cache import CacheManager
 logger = logging.getLogger(__name__)
 
 
+# Prefix of the cached dataset records. Change it when the parsed record
+# changes, so records cached by the old parser are not read again.
+# v2: campaign labels from the events dict of pangaeapy 1.1.1 and later
+# (earlier entries hold the dataset title as the label).
+_CACHE_PREFIX = "pangaea_meta_v2_"
+
+
 class PangaeaManager:
     """
     Manager for PANGAEA dataset search and retrieval.
@@ -126,7 +133,7 @@ class PangaeaManager:
                 progress_callback(i, len(doi_list), f"Skipping invalid DOI: {doi}")
             return None
 
-        cache_key = f"pangaea_meta_{clean_doi.replace('/', '_')}"
+        cache_key = f"{_CACHE_PREFIX}{clean_doi.replace('/', '_')}"
         data = self.cache.get(cache_key)
         if data is None:
             data = self._fetch_from_api(clean_doi)
@@ -320,7 +327,7 @@ class PangaeaManager:
             return None
 
     def _parse_events(
-        self, events_data: pd.DataFrame | list[object], doi: str
+        self, events_data: pd.DataFrame | dict[str, object] | list[object], doi: str
     ) -> dict[str, Any] | None:
         """
         Extract lat/lon/label/campaign from the .events attribute.
@@ -329,8 +336,9 @@ class PangaeaManager:
 
         Parameters
         ----------
-        events_data : pandas.DataFrame or list
-            Events table from a PANGAEA dataset, or a list of event records.
+        events_data : pandas.DataFrame, dict or list
+            Events of a PANGAEA dataset: a table, a dict of events by label
+            (pangaeapy 1.1.1 and later) or a list of events (earlier versions).
         doi : str
             DOI identifier for the dataset.
 
@@ -344,6 +352,8 @@ class PangaeaManager:
         # Normalize input to list
         if hasattr(events_data, "iterrows"):
             events_list = [event for _, event in events_data.iterrows()]
+        elif isinstance(events_data, dict):
+            events_list = list(events_data.values())
         elif isinstance(events_data, list):
             events_list = events_data
         else:

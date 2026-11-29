@@ -27,6 +27,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 - `cruiseplan.ValidationError` → `cruiseplan.ConfigError`, `cruiseplan.config.exceptions.*` → `cruiseplan.exceptions.*`, `runtime.organizational.ReferenceError` → `UnresolvedReferenceError`; removed in 0.8.0 (#186).
 - The six `stationplan_*` functions → `cruiseplan.forecast(..., format=)`, `stationplan_list` → `list_activities`, `StationplanResult` → `ForecastResult`, `schedule_file=` → `schedule_path=`; removed in 0.8.0 (#186).
 
+### Fixed
+
+- `cruiseplan pangaea` labels each dataset with its campaign again (e.g. `MSM21/1a`) with pangaeapy 1.1.1 and later, which return a dataset's events as a dict; it had fallen back to the dataset title. Records cached by the old parse are not reused (#TBD).
+
 ### Removed
 
 - `bathymetry_with_config`, `enrich_with_config`, `map_with_config`, `pangaea_with_config`, `process_with_config`, `schedule_with_config`, `stations_with_config`, `validate_with_config` and their option classes (`cruiseplan.api.config`); use the keyword verbs (#186).
