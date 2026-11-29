@@ -29,7 +29,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- `cruiseplan pangaea` labels each dataset with its campaign again (e.g. `MSM21/1a`) with pangaeapy 1.1.1 and later, which return a dataset's events as a dict; it had fallen back to the dataset title. Records cached by the old parse are not reused (#TBD).
+- `cruiseplan pangaea` labels datasets with their campaign again with pangaeapy 1.1.1 and later; re-run it to replace saved files with title labels (#TBD).
 
 ### Removed
 
