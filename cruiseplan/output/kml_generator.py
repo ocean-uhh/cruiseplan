@@ -227,11 +227,64 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
     Path
         Path to generated KML file
     """
-    # Define KML styles for different entity types
-    kml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
+    kml_content = _catalog_header(config.cruise_name)
+    if getattr(config, "departure_port", None):
+        port = config.departure_port
+        kml_content += _port_placemark(
+            port, f"Departure: {port.name}", "Departure Port"
+        )
+    if getattr(config, "arrival_port", None):
+        port = config.arrival_port
+        kml_content += _port_placemark(port, f"Arrival: {port.name}", "Arrival Port")
+    for port in getattr(config, "ports", None) or []:
+        kml_content += _port_placemark(port, port.name, "Catalog Port")
+
+    kml_content += """
+
+        <!-- Stations -->"""
+    for station in getattr(config, "points", None) or []:
+        kml_content += _point_placemark(station, "station", "profile", "stationStyle")
+
+    kml_content += """
+
+        <!-- Moorings -->"""
+    for mooring in getattr(config, "moorings", None) or []:
+        kml_content += _point_placemark(
+            mooring, "mooring", "deployment", "mooringStyle"
+        )
+
+    kml_content += """
+
+        <!-- Transits -->"""
+    for line in getattr(config, "lines", None) or []:
+        kml_content += _line_placemark(line)
+
+    kml_content += """
+
+        <!-- Areas -->"""
+    for area in getattr(config, "areas", None) or []:
+        kml_content += _area_placemark(area)
+
+    # Close KML document
+    kml_content += """
+    </Document>
+</kml>
+"""
+
+    # Write to file
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with Path(output_file).open("w", encoding="utf-8") as f:
+        f.write(kml_content)
+
+    return output_file
+
+
+def _catalog_header(cruise_name: str) -> str:
+    """Return the catalog KML up to the ports: document name and styles."""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
     <Document>
-        <name>{config.cruise_name} - Catalog</name>
+        <name>{cruise_name} - Catalog</name>
         <description>Cruise configuration catalog including all stations, moorings, transits, ports, and areas</description>
 
         <!-- Styles for different entity types -->
@@ -285,15 +338,22 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
 
         <!-- Ports -->"""
 
-    # Add ports from cruise configuration
-    if hasattr(config, "departure_port") and config.departure_port:
-        port = config.departure_port
-        kml_content += f"""
+
+def _enum_text(value: object, default: str) -> str:
+    """Return an enum's value (or a plain value) as text, *default* for None."""
+    if hasattr(value, "value"):
+        value = value.value
+    return default if value is None else value
+
+
+def _port_placemark(port: object, name: str, kind: str) -> str:
+    """One port as a KML placemark named *name*, described as a *kind*."""
+    return f"""
         <Placemark>
-            <name>Departure: {port.name}</name>
+            <name>{name}</name>
             <description>
                 Port: {port.name}
-                Type: Departure Port
+                Type: {kind}
                 Location: {port.latitude:.6f}°N, {port.longitude:.6f}°W
                 Timezone: {getattr(port, "timezone", "N/A")}
             </description>
@@ -303,154 +363,54 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
             </Point>
         </Placemark>"""
 
-    if hasattr(config, "arrival_port") and config.arrival_port:
-        port = config.arrival_port
-        kml_content += f"""
+
+def _point_placemark(
+    entity: object, default_type: str, default_action: str, style: str
+) -> str:
+    """One station or mooring as a KML placemark."""
+    operation_type = _enum_text(
+        getattr(entity, "operation_type", default_type), default_type
+    )
+    action = _enum_text(getattr(entity, "action", default_action), default_action)
+    # Use water_depth field (added by enrichment) with fallback
+    depth = getattr(entity, "water_depth_m", None) or getattr(entity, "depth", None)
+    depth_str = f"{depth:.0f}" if depth is not None else "N/A"
+    return f"""
         <Placemark>
-            <name>Arrival: {port.name}</name>
-            <description>
-                Port: {port.name}
-                Type: Arrival Port
-                Location: {port.latitude:.6f}°N, {port.longitude:.6f}°W
-                Timezone: {getattr(port, "timezone", "N/A")}
-            </description>
-            <styleUrl>#portStyle</styleUrl>
-            <Point>
-                <coordinates>{port.longitude},{port.latitude},0</coordinates>
-            </Point>
-        </Placemark>"""
-
-    # Add ports from configuration catalog
-    if hasattr(config, "ports") and config.ports:
-        for port in config.ports:
-            timezone_str = getattr(port, "timezone", "N/A")
-            kml_content += f"""
-        <Placemark>
-            <name>{port.name}</name>
-            <description>
-                Port: {port.name}
-                Type: Catalog Port
-                Location: {port.latitude:.6f}°N, {port.longitude:.6f}°W
-                Timezone: {timezone_str}
-            </description>
-            <styleUrl>#portStyle</styleUrl>
-            <Point>
-                <coordinates>{port.longitude},{port.latitude},0</coordinates>
-            </Point>
-        </Placemark>"""
-
-    kml_content += """
-
-        <!-- Stations -->"""
-
-    # Add stations from configuration
-    if hasattr(config, "points") and config.points:
-        for station in config.points:
-            # Convert enum values to strings
-            operation_type = getattr(station, "operation_type", "station")
-            if hasattr(operation_type, "value"):
-                operation_type = operation_type.value
-            if operation_type is None:
-                operation_type = "station"
-
-            action = getattr(station, "action", "profile")
-            if hasattr(action, "value"):
-                action = action.value
-            if action is None:
-                action = "profile"
-
-            # Use water_depth field (added by enrichment) with fallback
-            depth = getattr(station, "water_depth_m", None) or getattr(
-                station, "depth", None
-            )
-            depth_str = f"{depth:.0f}" if depth is not None else "N/A"
-
-            kml_content += f"""
-        <Placemark>
-            <name>{station.name}</name>
+            <name>{entity.name}</name>
             <description>
                 Type: {operation_type.upper()}
                 Action: {action.upper()}
-                Location: {station.latitude:.6f}°N, {station.longitude:.6f}°W
+                Location: {entity.latitude:.6f}°N, {entity.longitude:.6f}°W
                 Depth: {depth_str} m
             </description>
-            <styleUrl>#stationStyle</styleUrl>
+            <styleUrl>#{style}</styleUrl>
             <Point>
-                <coordinates>{station.longitude},{station.latitude},0</coordinates>
+                <coordinates>{entity.longitude},{entity.latitude},0</coordinates>
             </Point>
         </Placemark>"""
 
-    kml_content += """
 
-        <!-- Moorings -->"""
+def _line_placemark(line: object) -> str:
+    """One line operation as a KML line string ('' without a two-point route)."""
+    if not (line.route and len(line.route) >= 2):
+        return ""
+    start_lat = line.route[0].latitude
+    start_lon = line.route[0].longitude
+    end_lat = line.route[-1].latitude
+    end_lon = line.route[-1].longitude
 
-    # Add moorings from configuration
-    if hasattr(config, "moorings") and config.moorings:
-        for mooring in config.moorings:
-            # Convert enum values to strings
-            operation_type = getattr(mooring, "operation_type", "mooring")
-            if hasattr(operation_type, "value"):
-                operation_type = operation_type.value
-            if operation_type is None:
-                operation_type = "mooring"
+    # Calculate route distance if available
+    route_distance = getattr(line, "distance", None)
+    if route_distance is None or route_distance == "calculated":
+        route_distance = distance_nm((start_lat, start_lon), (end_lat, end_lon))
+        route_distance = f"{route_distance:.1f}"
 
-            action = getattr(mooring, "action", "deployment")
-            if hasattr(action, "value"):
-                action = action.value
-            if action is None:
-                action = "deployment"
-
-            # Use water_depth field (added by enrichment) with fallback
-            depth = getattr(mooring, "water_depth_m", None) or getattr(
-                mooring, "depth", None
-            )
-            depth_str = f"{depth:.0f}" if depth is not None else "N/A"
-
-            kml_content += f"""
-        <Placemark>
-            <name>{mooring.name}</name>
-            <description>
-                Type: {operation_type.upper()}
-                Action: {action.upper()}
-                Location: {mooring.latitude:.6f}°N, {mooring.longitude:.6f}°W
-                Depth: {depth_str} m
-            </description>
-            <styleUrl>#mooringStyle</styleUrl>
-            <Point>
-                <coordinates>{mooring.longitude},{mooring.latitude},0</coordinates>
-            </Point>
-        </Placemark>"""
-
-    kml_content += """
-
-        <!-- Transits -->"""
-
-    # Add lines from configuration
-    if hasattr(config, "lines") and config.lines:
-        for line in config.lines:
-            # Extract start and end coordinates from route waypoints
-            if line.route and len(line.route) >= 2:
-                start_lat = line.route[0].latitude
-                start_lon = line.route[0].longitude
-                end_lat = line.route[-1].latitude
-                end_lon = line.route[-1].longitude
-
-                # Calculate route distance if available
-                route_distance = getattr(line, "distance", None)
-                if route_distance is None or route_distance == "calculated":
-                    # Calculate distance if not provided
-
-                    route_distance = distance_nm(
-                        (start_lat, start_lon), (end_lat, end_lon)
-                    )
-                    route_distance = f"{route_distance:.1f}"
-
-                # Get the actual operation type from the config
-                operation_type = getattr(line, "operation_type", "line")
-                if hasattr(operation_type, "value"):
-                    operation_type = operation_type.value
-
-                kml_content += f"""
+    # Get the actual operation type from the config
+    operation_type = getattr(line, "operation_type", "line")
+    if hasattr(operation_type, "value"):
+        operation_type = operation_type.value
+    return f"""
         <Placemark>
             <name>{line.name}</name>
             <description>
@@ -468,32 +428,21 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
             </LineString>
         </Placemark>"""
 
-    kml_content += """
 
-        <!-- Areas -->"""
+def _area_placemark(area: object) -> str:
+    """One area as a closed KML polygon ('' for an area without corners)."""
+    if not (hasattr(area, "corners") and area.corners):
+        return ""
+    coord_list = [f"{corner.longitude},{corner.latitude},0" for corner in area.corners]
+    # Close the polygon
+    coord_list.append(f"{area.corners[0].longitude},{area.corners[0].latitude},0")
+    coordinates_str = " ".join(coord_list)
 
-    # Add areas from configuration
-    if hasattr(config, "areas") and config.areas:
-        for area in config.areas:
-            if hasattr(area, "corners") and area.corners:
-                # Create coordinate list for polygon
-                coord_list = [
-                    f"{corner.longitude},{corner.latitude},0" for corner in area.corners
-                ]
-                # Close the polygon
-                if area.corners:
-                    coord_list.append(
-                        f"{area.corners[0].longitude},{area.corners[0].latitude},0"
-                    )
-
-                coordinates_str = " ".join(coord_list)
-
-                # Convert enum to string for display
-                operation_type = getattr(area, "operation_type", "survey")
-                if hasattr(operation_type, "value"):
-                    operation_type = operation_type.value
-
-                kml_content += f"""
+    # Convert enum to string for display
+    operation_type = getattr(area, "operation_type", "survey")
+    if hasattr(operation_type, "value"):
+        operation_type = operation_type.value
+    return f"""
         <Placemark>
             <name>{area.name}</name>
             <description>
@@ -510,19 +459,6 @@ def generate_kml_catalog(config: CruiseConfig, output_file: Path) -> Path:
                 </outerBoundaryIs>
             </Polygon>
         </Placemark>"""
-
-    # Close KML document
-    kml_content += """
-    </Document>
-</kml>
-"""
-
-    # Write to file
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    with Path(output_file).open("w", encoding="utf-8") as f:
-        f.write(kml_content)
-
-    return output_file
 
 
 def generate_kml_schedule(

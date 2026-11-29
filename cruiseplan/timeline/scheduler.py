@@ -450,10 +450,62 @@ def apply_delays(
         i == 0 or timeline[i].leg_name != timeline[i - 1].leg_name
         for i in range(len(timeline))
     ]
+    wait_before, leg_warnings = _split_delays(timeline, actual, first_of_leg)
+    out: Timeline = []
+    # The retimed ready time (the previous leg's actual end) at each leg start,
+    # used to pick the right lever in the leg-start warnings below.
+    leg_ready: dict[int, datetime] = {}
+    for i, record in enumerate(timeline):
+        own = (
+            0.0 if record.kind in _NOT_OPERATIONS else record.delay_start_minutes or 0.0
+        )
+        start = _ready_time(out, record, i, own, first_of_leg[i], insert_waits)
+        if first_of_leg[i] and out:
+            leg_ready[i] = out[-1].end_time
+        if insert_waits and first_of_leg[i]:
+            start = _leg_wait(
+                out, record, i, start, own, leg_delays, first_leg, leg_starts
+            )
+        elif wait_before[i] and not first_of_leg[i]:
+            # (an older file keeps the wait before a leg in its stored start)
+            wait = _wait_record(record, start, wait_before[i])
+            if insert_waits:
+                out.append(wait)
+            start = wait.end_time
+        window = (time_windows or {}).get(record.label)
+        if insert_waits and window and record.kind not in _NOT_OPERATIONS:
+            start = _window_wait(out, record, start, actual[i], window, day_hours)
+        out.append(_with_actual(record, start, actual[i]))
+    for leg_start_i, label, minutes in leg_warnings:
+        _warn_leg_start(
+            timeline,
+            leg_start_i,
+            label,
+            minutes,
+            leg_delays,
+            first_leg,
+            leg_starts,
+            leg_ready.get(leg_start_i),
+        )
+    if insert_waits and leg_ends:
+        _warn_leg_ends(out, leg_ends)
+    return out
+
+
+def _split_delays(
+    timeline: Timeline, actual: list[float], first_of_leg: list[bool]
+) -> tuple[list[float], list[tuple[int, str, float]]]:
+    """
+    Sort each operation's delay into a wait before it or an earlier start.
+
+    Returns the wait before each record (its positive delay) and the leg-start
+    warnings: (leg start index, operation label, unabsorbed minutes) for each
+    negative delay that the records before it could not absorb. *actual* is
+    shortened in place by the absorbed minutes. The warnings are given once the
+    retimed arrivals are known, because the lever to pull depends on the
+    previous leg's actual end, not its planned one.
+    """
     wait_before = [0.0] * len(timeline)
-    # (leg_start index, operation label, unabsorbed minutes); warned about once
-    # the retimed arrivals are known, because the lever to pull depends on the
-    # previous leg's actual end, not its planned one.
     leg_warnings: list[tuple[int, str, float]] = []
     leg_start = 0
     for i, record in enumerate(timeline):
@@ -471,72 +523,59 @@ def apply_delays(
             unabsorbed = _shorten_before(timeline, actual, i, leg_start, -delay)
             if unabsorbed > 0:
                 leg_warnings.append((leg_start, record.label, unabsorbed))
-    out: Timeline = []
-    # The retimed ready time (the previous leg's actual end) at each leg start,
-    # used to pick the right lever in the leg-start warnings below.
-    leg_ready: dict[int, datetime] = {}
-    for i, record in enumerate(timeline):
-        own = record.delay_start_minutes or 0.0
-        if record.kind in _NOT_OPERATIONS:
-            own = 0.0
-        if not insert_waits and (i == 0 or first_of_leg[i]):
-            # an older file: every leg keeps its stored start (never
-            # before the previous leg's end)
-            start = record.start_time
-            if out:
-                start = max(start, out[-1].end_time)
-        elif i == 0:
-            # the planned start includes the record's own delay
-            start = record.start_time - timedelta(minutes=own)
-        else:
-            start = out[-1].end_time
-        if first_of_leg[i] and out:
-            leg_ready[i] = out[-1].end_time
-        if insert_waits and first_of_leg[i]:
-            start = _leg_wait(
-                out, record, i, start, own, leg_delays, first_leg, leg_starts
-            )
-        elif wait_before[i] and not first_of_leg[i]:
-            # (an older file keeps the wait before a leg in its stored start)
-            wait = _wait_record(record, start, wait_before[i])
-            if insert_waits:
-                out.append(wait)
-            start = wait.end_time
-        window = (time_windows or {}).get(record.label)
-        if insert_waits and window and record.kind not in _NOT_OPERATIONS:
-            day_minutes = 60.0 * (day_hours[1] - day_hours[0])
-            if window == "day" and actual[i] > day_minutes:
-                logger.warning(
-                    "%s takes %.0f min, longer than the day window "
-                    "%02d:00-%02d:00 (%.0f min); it starts when the window is "
-                    "open and runs over",
-                    record.label,
-                    actual[i],
-                    *day_hours,
-                    day_minutes,
-                )
-            minutes = window_wait_minutes(start, actual[i], window, *day_hours)
-            if minutes > 0:
-                wait = _wait_record(
-                    record, start, minutes, comment=_window_text(window, day_hours)
-                )
-                out.append(wait)
-                start = wait.end_time
-        out.append(_with_actual(record, start, actual[i]))
-    for leg_start_i, label, minutes in leg_warnings:
-        _warn_leg_start(
-            timeline,
-            leg_start_i,
-            label,
+    return wait_before, leg_warnings
+
+
+def _ready_time(
+    out: Timeline,
+    record: ActivityRecord,
+    index: int,
+    own: float,
+    first_of_leg: bool,
+    insert_waits: bool,
+) -> datetime:
+    """When *record* can start: the end of the one before it, or its own start."""
+    if not insert_waits and (index == 0 or first_of_leg):
+        # an older file: every leg keeps its stored start (never
+        # before the previous leg's end)
+        start = record.start_time
+        if out:
+            start = max(start, out[-1].end_time)
+        return start
+    if index == 0:
+        # the planned start includes the record's own delay
+        return record.start_time - timedelta(minutes=own)
+    return out[-1].end_time
+
+
+def _window_wait(
+    out: Timeline,
+    record: ActivityRecord,
+    start: datetime,
+    minutes: float,
+    window: str,
+    day_hours: tuple[int, int],
+) -> datetime:
+    """Add a wait for *record*'s time window to *out*; return when it starts."""
+    day_minutes = 60.0 * (day_hours[1] - day_hours[0])
+    if window == "day" and minutes > day_minutes:
+        logger.warning(
+            "%s takes %.0f min, longer than the day window "
+            "%02d:00-%02d:00 (%.0f min); it starts when the window is "
+            "open and runs over",
+            record.label,
             minutes,
-            leg_delays,
-            first_leg,
-            leg_starts,
-            leg_ready.get(leg_start_i),
+            *day_hours,
+            day_minutes,
         )
-    if insert_waits and leg_ends:
-        _warn_leg_ends(out, leg_ends)
-    return out
+    wait_minutes = window_wait_minutes(start, minutes, window, *day_hours)
+    if wait_minutes <= 0:
+        return start
+    wait = _wait_record(
+        record, start, wait_minutes, comment=_window_text(window, day_hours)
+    )
+    out.append(wait)
+    return wait.end_time
 
 
 def _leg_wait(

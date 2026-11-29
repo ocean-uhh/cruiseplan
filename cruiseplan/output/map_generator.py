@@ -443,41 +443,66 @@ def extract_map_data(
         title = f"{data_source.config.cruise_name}\nCruise Track with Bathymetry"
 
     elif source_type == "timeline":
-        # Handle both dictionary with 'timeline' key and direct list formats
-        if isinstance(data_source, dict) and "timeline" in data_source:
-            timeline_data = data_source["timeline"]
-            # Try to access cruise object for area geometry
-            cruise_obj = data_source.get("cruise", None)
-        elif isinstance(data_source, list):
-            timeline_data = data_source
-            cruise_obj = None
-        else:
-            timeline_data = []
-            cruise_obj = None
-
-        # Extract points from timeline activities
-        points = extract_points_from_timeline(
-            timeline_data, include_ports=include_ports
-        )
-
-        # Extract lines from both sources to get complete transit picture
-        if cruise_obj:
-            # Get scientific transits from cruise config
-            scientific_lines = extract_lines_from_cruise(cruise_obj)
-            # Get navigation transits from timeline
-            navigation_lines = extract_lines_from_timeline(timeline_data)
-            # Combine both types of lines
-            lines = scientific_lines + navigation_lines
-            areas = extract_areas_from_cruise(cruise_obj)
-        else:
-            lines = extract_lines_from_timeline(timeline_data)
-            areas = extract_areas_from_timeline(timeline_data)
-
+        points, lines, areas = _timeline_map_elements(data_source, include_ports)
         title = "Cruise Schedule\nOperations Timeline with Bathymetry"
 
     else:
         raise ValueError(f"Unknown source_type: {source_type}")
 
+    bounds = _element_bounds(points, lines, areas)
+
+    return {
+        "points": points,
+        "lines": lines,
+        "areas": areas,
+        "title": title,
+        "bounds": bounds,
+    }
+
+
+def _timeline_map_elements(
+    data_source: dict | list, include_ports: bool
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """
+    Return the points, lines and areas of a timeline source.
+
+    *data_source* is a list of records, or a dict with ``timeline`` (and
+    optionally ``cruise``, whose lines and areas are then used too).
+    """
+    # Handle both dictionary with 'timeline' key and direct list formats
+    if isinstance(data_source, dict) and "timeline" in data_source:
+        timeline_data = data_source["timeline"]
+        # Try to access cruise object for area geometry
+        cruise_obj = data_source.get("cruise", None)
+    elif isinstance(data_source, list):
+        timeline_data = data_source
+        cruise_obj = None
+    else:
+        timeline_data = []
+        cruise_obj = None
+
+    # Extract points from timeline activities
+    points = extract_points_from_timeline(timeline_data, include_ports=include_ports)
+
+    # Extract lines from both sources to get complete transit picture
+    if cruise_obj:
+        # Get scientific transits from cruise config
+        scientific_lines = extract_lines_from_cruise(cruise_obj)
+        # Get navigation transits from timeline
+        navigation_lines = extract_lines_from_timeline(timeline_data)
+        # Combine both types of lines
+        lines = scientific_lines + navigation_lines
+        areas = extract_areas_from_cruise(cruise_obj)
+    else:
+        lines = extract_lines_from_timeline(timeline_data)
+        areas = extract_areas_from_timeline(timeline_data)
+    return points, lines, areas
+
+
+def _element_bounds(
+    points: list[dict], lines: list[dict], areas: list[dict]
+) -> tuple[float, float, float, float] | None:
+    """Return (min_lon, max_lon, min_lat, max_lat) of all points, waypoints and corners; None without any."""
     # Calculate bounds from all coordinate data
     all_lats = []
     all_lons = []
@@ -503,14 +528,7 @@ def extract_map_data(
     bounds = None
     if all_lats and all_lons:
         bounds = (min(all_lons), max(all_lons), min(all_lats), max(all_lats))
-
-    return {
-        "points": points,
-        "lines": lines,
-        "areas": areas,
-        "title": title,
-        "bounds": bounds,
-    }
+    return bounds
 
 
 def plot_bathymetry(
@@ -700,6 +718,38 @@ def plot_cruise_elements(
     no_legend : bool, optional
         Omit the legend (default False).
     """
+    _set_extent(ax, display_bounds)
+    # Track which legend labels have been added
+    legend_labels_added: set[str] = set()
+    # Areas first so they appear behind other elements
+    _plot_areas(ax, map_data.get("areas", []), legend_labels_added)
+    _plot_lines(ax, map_data.get("lines", []), legend_labels_added)
+    _plot_points(
+        ax, map_data.get("points", []), legend_labels_added, no_labels=no_labels
+    )
+
+    # Set labels and title
+    ax.set_xlabel("Longitude (°)", fontsize=12)
+    ax.set_ylabel("Latitude (°)", fontsize=12)
+    if not no_title:
+        ax.set_title(
+            map_data.get("title", "Cruise Plan Map"), fontsize=14, fontweight="bold"
+        )
+
+    # Add grid and legend
+    ax.grid(True, alpha=0.3, zorder=0)
+    if legend_labels_added and not no_legend:
+        ax.legend(
+            loc="upper right", fontsize=8, frameon=True, fancybox=True, shadow=True
+        )
+
+    logger.info(
+        f"Map displayed with {len(map_data.get('points', []))} points, {len(map_data.get('lines', []))} lines, {len(map_data.get('areas', []))} areas"
+    )
+
+
+def _set_extent(ax: "Axes", display_bounds: tuple[float, float, float, float]) -> None:
+    """Set the axes limits and the geographic aspect ratio for the middle latitude."""
     # Set display limits
     final_min_lon, final_max_lon, final_min_lat, final_max_lat = display_bounds
     ax.set_xlim(final_min_lon, final_max_lon)
@@ -716,11 +766,11 @@ def plot_cruise_elements(
     aspect = max(1.0, min(aspect, 10.0))
     ax.set_aspect(aspect, adjustable="box")
 
-    # Track which legend labels have been added
-    legend_labels_added = set()
 
+def _plot_areas(ax: "Axes", areas: list[dict], legend_labels_added: set[str]) -> None:
+    """Plot each area as a filled polygon, with one legend entry per style."""
     # Plot areas (polygons) first so they appear behind other elements
-    for area in map_data.get("areas", []):
+    for area in areas:
         if not area.get("corners"):
             continue
 
@@ -759,8 +809,11 @@ def plot_cruise_elements(
             )
             legend_labels_added.add(label)
 
+
+def _plot_lines(ax: "Axes", lines: list[dict], legend_labels_added: set[str]) -> None:
+    """Plot each line operation along its waypoints, with one legend entry per style."""
     # Plot lines (scientific transits)
-    for line in map_data.get("lines", []):
+    for line in lines:
         if not line.get("waypoints") or len(line["waypoints"]) < 2:
             continue
 
@@ -801,8 +854,13 @@ def plot_cruise_elements(
             )
             legend_labels_added.add(label)
 
+
+def _plot_points(
+    ax: "Axes", points: list[dict], legend_labels_added: set[str], *, no_labels: bool
+) -> None:
+    """Plot each point (station, mooring, port), labelled unless *no_labels*."""
     # Plot points (stations, moorings, ports)
-    for point in map_data.get("points", []):
+    for point in points:
         lat, lon = point["lat"], point["lon"]
         if lat == 0.0 and lon == 0.0:
             continue
@@ -853,25 +911,6 @@ def plot_cruise_elements(
                 label=label,
             )
             legend_labels_added.add(label)
-
-    # Set labels and title
-    ax.set_xlabel("Longitude (°)", fontsize=12)
-    ax.set_ylabel("Latitude (°)", fontsize=12)
-    if not no_title:
-        ax.set_title(
-            map_data.get("title", "Cruise Plan Map"), fontsize=14, fontweight="bold"
-        )
-
-    # Add grid and legend
-    ax.grid(True, alpha=0.3, zorder=0)
-    if legend_labels_added and not no_legend:
-        ax.legend(
-            loc="upper right", fontsize=8, frameon=True, fancybox=True, shadow=True
-        )
-
-    logger.info(
-        f"Map displayed with {len(map_data.get('points', []))} points, {len(map_data.get('lines', []))} lines, {len(map_data.get('areas', []))} areas"
-    )
 
 
 def generate_map(
@@ -961,6 +1000,66 @@ def generate_map(
     output_path = Path(output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
+    bounds = _data_bounds(map_data, lat_bounds, lon_bounds)
+    if bounds is None:
+        return None
+    min_lat, max_lat, min_lon, max_lon = bounds
+    # Only add automatic padding if using auto-calculated bounds
+    if not (lat_bounds and lon_bounds):
+        min_lat, max_lat, min_lon, max_lon = _padded_bounds(*bounds)
+
+    display_bounds = (min_lon, max_lon, min_lat, max_lat)
+
+    logger.info(
+        f"Display bounds: {min_lat:.1f}°-{max_lat:.1f}°N, {min_lon:.1f}°-{max_lon:.1f}°E"
+    )
+
+    # Calculate optimal figure size to match geographic extent
+    optimal_figsize = calculate_optimal_figsize(display_bounds)
+
+    # Override the passed figsize with the optimal one for this geographic extent
+    if figsize == (10, 8.1):  # Only override if using default figsize
+        figsize = optimal_figsize
+        logger.info(
+            f"Using dynamic figure size: {figsize[0]:.1f}x{figsize[1]:.1f} inches"
+        )
+
+    _draw_map(
+        map_data,
+        display_bounds,
+        figsize,
+        bathy_source=bathy_source,
+        bathy_stride=bathy_stride,
+        bathy_dir=bathy_dir,
+        bathy_contours=bathy_contours,
+        max_depth=max_depth,
+        include_eez=include_eez,
+        no_title=no_title,
+        no_labels=no_labels,
+        no_legend=no_legend,
+    )
+
+    # Show or save
+    if show_plot:
+        plt.show()
+    else:
+        plt.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight",
+            facecolor="white",
+            edgecolor="none",
+        )
+        plt.close()
+        logger.info(f"Map saved to {output_path.resolve()}")
+
+    return output_path.resolve()
+
+
+def _data_bounds(
+    map_data: dict, lat_bounds: list | None, lon_bounds: list | None
+) -> tuple[float, float, float, float] | None:
+    """Return (min_lat, max_lat, min_lon, max_lon): the given bounds, else the data's; None without coordinates."""
     # Use custom bounds if provided, otherwise calculate from data
     if lat_bounds and lon_bounds:
         min_lat, max_lat = lat_bounds
@@ -983,80 +1082,86 @@ def generate_map(
             min_lat, max_lat = min(all_lats), max(all_lats)
             min_lon, max_lon = min(all_lons), max(all_lons)
 
-    # Only add automatic padding if using auto-calculated bounds
-    if not (lat_bounds and lon_bounds):
-        # Add padding to bounds - choose combination that gives most square map
-        padding_percent = 0.20  # 20% padding around data points
-        max_padding_deg = 5.0  # maximum padding in degrees
+    return min_lat, max_lat, min_lon, max_lon
 
-        lat_range = max_lat - min_lat
-        lon_range = max_lon - min_lon
 
-        # Handle edge case where all points have same coordinates (single point or line)
-        # Ensure minimum 2 degree span for reasonable map display
-        lat_range = max(lat_range, 2.0)
-        lon_range = max(lon_range, 2.0)
+def _padded_bounds(
+    min_lat: float, max_lat: float, min_lon: float, max_lon: float
+) -> tuple[float, float, float, float]:
+    """Pad auto-calculated bounds, choosing the padding that gives the most square map."""
+    # Add padding to bounds - choose combination that gives most square map
+    padding_percent = 0.20  # 20% padding around data points
+    max_padding_deg = 5.0  # maximum padding in degrees
 
-        # Calculate padding options
-        lat_padding_pct = padding_percent * lat_range
-        lon_padding_pct = padding_percent * lon_range
-        lat_padding_fixed = max_padding_deg
-        lon_padding_fixed = max_padding_deg
+    lat_range = max_lat - min_lat
+    lon_range = max_lon - min_lon
 
-        # Four padding combinations to evaluate
-        padding_options = [
-            (lat_padding_pct, lon_padding_fixed),  # 20% lat, fixed lon
-            (lat_padding_pct, lon_padding_pct),  # 20% lat, 20% lon
-            (lat_padding_fixed, lon_padding_pct),  # fixed lat, 20% lon
-            (lat_padding_fixed, lon_padding_fixed),  # fixed lat, fixed lon
-        ]
+    # Handle edge case where all points have same coordinates (single point or line)
+    # Ensure minimum 2 degree span for reasonable map display
+    lat_range = max(lat_range, 2.0)
+    lon_range = max(lon_range, 2.0)
 
-        # Find combination that gives most square aspect ratio
-        center_lat = (min_lat + max_lat) / 2  # approximate center for Mercator scaling
-        best_ratio = float("inf")
-        best_padding = padding_options[0]
+    # Calculate padding options
+    lat_padding_pct = padding_percent * lat_range
+    lon_padding_pct = padding_percent * lon_range
+    lat_padding_fixed = max_padding_deg
+    lon_padding_fixed = max_padding_deg
 
-        for lat_pad, lon_pad in padding_options:
-            # Calculate resulting bounds
-            total_lat_range = lat_range + 2 * lat_pad
-            total_lon_range = lon_range + 2 * lon_pad
+    # Four padding combinations to evaluate
+    padding_options = [
+        (lat_padding_pct, lon_padding_fixed),  # 20% lat, fixed lon
+        (lat_padding_pct, lon_padding_pct),  # 20% lat, 20% lon
+        (lat_padding_fixed, lon_padding_pct),  # fixed lat, 20% lon
+        (lat_padding_fixed, lon_padding_fixed),  # fixed lat, fixed lon
+    ]
 
-            # Account for Mercator projection compression: longitude degrees get compressed by cos(lat) at high latitudes
-            mercator_lon_range = total_lon_range * abs(
-                math.cos(math.radians(center_lat))
-            )
+    # Find combination that gives most square aspect ratio
+    center_lat = (min_lat + max_lat) / 2  # approximate center for Mercator scaling
+    best_ratio = float("inf")
+    best_padding = padding_options[0]
 
-            # Calculate aspect ratio (closer to 1.0 is more square)
-            aspect_ratio = mercator_lon_range / total_lat_range
-            ratio_from_square = abs(aspect_ratio - 1.0)
+    for lat_pad, lon_pad in padding_options:
+        # Calculate resulting bounds
+        total_lat_range = lat_range + 2 * lat_pad
+        total_lon_range = lon_range + 2 * lon_pad
 
-            if ratio_from_square < best_ratio:
-                best_ratio = ratio_from_square
-                best_padding = (lat_pad, lon_pad)
+        # Account for Mercator projection compression: longitude degrees get compressed by cos(lat) at high latitudes
+        mercator_lon_range = total_lon_range * abs(math.cos(math.radians(center_lat)))
 
-        lat_padding, lon_padding = best_padding
+        # Calculate aspect ratio (closer to 1.0 is more square)
+        aspect_ratio = mercator_lon_range / total_lat_range
+        ratio_from_square = abs(aspect_ratio - 1.0)
 
-        min_lat -= lat_padding
-        max_lat += lat_padding
-        min_lon -= lon_padding
-        max_lon += lon_padding
+        if ratio_from_square < best_ratio:
+            best_ratio = ratio_from_square
+            best_padding = (lat_pad, lon_pad)
 
-    display_bounds = (min_lon, max_lon, min_lat, max_lat)
+    lat_padding, lon_padding = best_padding
 
-    logger.info(
-        f"Display bounds: {min_lat:.1f}°-{max_lat:.1f}°N, {min_lon:.1f}°-{max_lon:.1f}°E"
-    )
+    min_lat -= lat_padding
+    max_lat += lat_padding
+    min_lon -= lon_padding
+    max_lon += lon_padding
 
-    # Calculate optimal figure size to match geographic extent
-    optimal_figsize = calculate_optimal_figsize(display_bounds)
+    return min_lat, max_lat, min_lon, max_lon
 
-    # Override the passed figsize with the optimal one for this geographic extent
-    if figsize == (10, 8.1):  # Only override if using default figsize
-        figsize = optimal_figsize
-        logger.info(
-            f"Using dynamic figure size: {figsize[0]:.1f}x{figsize[1]:.1f} inches"
-        )
 
+def _draw_map(
+    map_data: dict,
+    display_bounds: tuple[float, float, float, float],
+    figsize: tuple,
+    *,
+    bathy_source: str,
+    bathy_stride: int,
+    bathy_dir: str,
+    bathy_contours: list | None,
+    max_depth: float | None,
+    include_eez: bool,
+    no_title: bool,
+    no_labels: bool,
+    no_legend: bool,
+) -> None:
+    """Draw the map on a new current figure: bathymetry, EEZ, cruise elements, colorbar."""
     # Calculate bathymetry bounds with additional padding for coverage
     min_lon, max_lon, min_lat, max_lat = display_bounds
     bathy_padding = (
@@ -1126,22 +1231,6 @@ def generate_map(
         # Create colorbar in the manually positioned axes
         cbar = plt.colorbar(cs_filled, cax=cbar_ax)
         cbar.set_label("Depth (m)", rotation=270, labelpad=15)
-
-    # Show or save
-    if show_plot:
-        plt.show()
-    else:
-        plt.savefig(
-            output_path,
-            dpi=300,
-            bbox_inches="tight",
-            facecolor="white",
-            edgecolor="none",
-        )
-        plt.close()
-        logger.info(f"Map saved to {output_path.resolve()}")
-
-    return output_path.resolve()
 
 
 def generate_map_from_yaml(

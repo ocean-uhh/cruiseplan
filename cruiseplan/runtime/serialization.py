@@ -56,6 +56,7 @@ from cruiseplan.config.fields import (
 from cruiseplan.config.yaml_io import dict_to_yaml_string, save_yaml
 
 if TYPE_CHECKING:
+    from cruiseplan.config.cruise_config import CruiseConfig
     from cruiseplan.runtime.cruise import CruiseInstance
 
 logger = logging.getLogger(__name__)
@@ -369,72 +370,8 @@ def to_commented_dict(cruise_instance: "CruiseInstance") -> dict[str, Any]:
     Comment preservation is handled at the YAML layer using ruamel.yaml
     with end-of-line and section header comment support.
     """
-    # Start with canonical field ordering
-    output = {}
-
-    # Serialize cruise-level fields in canonical order using YAML_FIELD_ORDER
-    for yaml_field, pydantic_field in YAML_FIELD_ORDER:
-        if pydantic_field in _LEG_TIME_FIELDS:
-            continue  # the cruise start goes with the planning parameters
-        if hasattr(cruise_instance.config, pydantic_field):
-            value = getattr(cruise_instance.config, pydantic_field)
-            if value is not None:
-                output[yaml_field] = value
-
-    # Cruise-level planning parameters: the schedule is computed from these,
-    # so the enriched file must carry them (including defaults in effect)
-    for param in CRUISE_PARAMETER_FIELDS:
-        if param not in output:
-            value = getattr(cruise_instance.config, param, None)
-            if value is not None:
-                output[param] = value
-
-    # Handle special port serialization for global departure/arrival ports
-    if (
-        hasattr(cruise_instance.config, DEPARTURE_PORT_FIELD)
-        and cruise_instance.config.departure_port
-    ):
-        output[DEPARTURE_PORT_FIELD] = serialize_point_definition(
-            cruise_instance.config.departure_port
-        )
-
-    if (
-        hasattr(cruise_instance.config, ARRIVAL_PORT_FIELD)
-        and cruise_instance.config.arrival_port
-    ):
-        output[ARRIVAL_PORT_FIELD] = serialize_point_definition(
-            cruise_instance.config.arrival_port
-        )
-
-    # Serialize catalog definitions
-    if cruise_instance.point_registry:
-        output[POINTS_FIELD] = [
-            serialize_point_definition(p)
-            for p in cruise_instance.point_registry.values()
-        ]
-
-    if cruise_instance.line_registry:
-        output[LINES_FIELD] = [
-            serialize_line_definition(line)
-            for line in cruise_instance.line_registry.values()
-        ]
-
-    if cruise_instance.area_registry:
-        output[AREAS_FIELD] = [
-            serialize_area_definition(a) for a in cruise_instance.area_registry.values()
-        ]
-
-    # Serialize ports catalog if it exists (separate from global departure/arrival ports)
-    if hasattr(cruise_instance.config, "ports") and cruise_instance.config.ports:
-        output[PORTS_FIELD] = [
-            serialize_point_definition(p) for p in cruise_instance.config.ports
-        ]
-
-    # Serialize legs with their hierarchical structure
-    if hasattr(cruise_instance.config, "legs") and cruise_instance.config.legs:
-        output[LEGS_FIELD] = [
-            serialize_leg_definition(leg) for leg in cruise_instance.config.legs
-        ]
+    output = _cruise_fields(cruise_instance.config)
+    output.update(_catalog_fields(cruise_instance))
 
     # Where the water depths came from (written by enrich_depths)
     provenance = cruise_instance.config.bathymetry_provenance
@@ -442,6 +379,65 @@ def to_commented_dict(cruise_instance: "CruiseInstance") -> dict[str, Any]:
         output["bathymetry_provenance"] = dict(provenance)
 
     return output
+
+
+def _cruise_fields(config: "CruiseConfig") -> dict[str, Any]:
+    """Return the cruise-level fields in canonical order, then the planning parameters and ports."""
+    output = {}
+    # Serialize cruise-level fields in canonical order using YAML_FIELD_ORDER
+    for yaml_field, pydantic_field in YAML_FIELD_ORDER:
+        if pydantic_field in _LEG_TIME_FIELDS:
+            continue  # the cruise start goes with the planning parameters
+        if hasattr(config, pydantic_field):
+            value = getattr(config, pydantic_field)
+            if value is not None:
+                output[yaml_field] = value
+
+    # Cruise-level planning parameters: the schedule is computed from these,
+    # so the enriched file must carry them (including defaults in effect)
+    for param in CRUISE_PARAMETER_FIELDS:
+        if param not in output:
+            value = getattr(config, param, None)
+            if value is not None:
+                output[param] = value
+
+    # Global departure/arrival ports
+    for field in (DEPARTURE_PORT_FIELD, ARRIVAL_PORT_FIELD):
+        port = getattr(config, field, None)
+        if port:
+            output[field] = serialize_point_definition(port)
+    return output
+
+
+def _catalog_fields(cruise_instance: "CruiseInstance") -> dict[str, Any]:
+    """Return the catalog (points, lines, areas, ports) and the legs, each when present."""
+    config = cruise_instance.config
+    sections = (
+        (
+            POINTS_FIELD,
+            cruise_instance.point_registry.values(),
+            serialize_point_definition,
+        ),
+        (
+            LINES_FIELD,
+            cruise_instance.line_registry.values(),
+            serialize_line_definition,
+        ),
+        (
+            AREAS_FIELD,
+            cruise_instance.area_registry.values(),
+            serialize_area_definition,
+        ),
+        # The ports catalog, separate from the global departure/arrival ports
+        (PORTS_FIELD, getattr(config, "ports", None) or [], serialize_point_definition),
+        # Legs with their hierarchical structure
+        (LEGS_FIELD, getattr(config, "legs", None) or [], serialize_leg_definition),
+    )
+    return {
+        field: [serialize(item) for item in items]
+        for field, items, serialize in sections
+        if items
+    }
 
 
 def to_yaml(
