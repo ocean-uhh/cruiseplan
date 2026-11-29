@@ -1,8 +1,10 @@
 """PANGAEA events: campaign label and positions from both pangaeapy layouts.
 
 The events are the first three of doi:10.1594/PANGAEA.859930 (Maria S. Merian
-cruise MSM21/1a, lowered ADCP), as pangaeapy 1.1.3 returns them.
+cruise MSM21/1a, lowered ADCP), with the campaign as pangaeapy returns it.
 """
+
+import inspect
 
 import pytest
 from pangaeapy.pandataset import PanCampaign, PanEvent
@@ -17,10 +19,28 @@ EVENTS = [
 ]
 
 
+def _new(cls: type, **values: object) -> object:
+    """An instance of a pangaeapy class: *values* by name, None for the rest.
+
+    The constructors differ between versions (1.2.0 makes every argument
+    required), so the arguments come from the installed version's signature.
+    """
+    names = [n for n in inspect.signature(cls.__init__).parameters if n != "self"]
+    return cls(**{name: values.get(name) for name in names})
+
+
 def _events() -> list[PanEvent]:
-    campaign = PanCampaign(name="MSM21/1a")
+    campaign = _new(
+        PanCampaign,
+        name="MSM21/1a",
+        start="2012-05-13T00:00:00",
+        end="2012-06-06T00:00:00",
+        startlocation="St. John's, Canada",
+        endlocation="Reykjavik, Iceland",
+        BSHID="20120285",
+    )
     return [
-        PanEvent(label, latitude=lat, longitude=lon, campaign=campaign)
+        _new(PanEvent, label=label, latitude=lat, longitude=lon, campaign=campaign)
         for label, lat, lon in EVENTS
     ]
 
