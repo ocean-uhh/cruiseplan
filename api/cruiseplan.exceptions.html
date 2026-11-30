@@ -1,0 +1,195 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>cruiseplan.exceptions module &mdash; CruisePlan v0.5.0 v0.5.0.post1.dev16</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/custom.css?v=393fce2e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=c9688e6f"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Interactive pickers" href="cruiseplan.interactive.html" />
+    <link rel="prev" title="Data - Bathymetry &amp; Pangaea" href="cruiseplan.data.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            CruisePlan v0.5.0
+              <img src="../_static/cruise_plan_logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/quick-start.html">Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/workflows.html">Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/yaml-basics.html">YAML Basics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/at-sea.html">Forecasts at sea</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../reference/cli-commands.html">CLI Commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/yaml-full.html">YAML Configuration Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/output-formats.html">Output Formats</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../advanced/api-examples.html">API Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../demo-output.html">CruisePlan Demo</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/developer_guide.html">CruisePlan Developer Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/manual_testing.html">Manual Testing and Verification</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="modules.html">API Reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.api.html">API Functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.cli.html">Command-line-interface (CLI)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.config.html">Configuration &amp; Validation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.data.html">Data - Bathymetry &amp; Pangaea</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">cruiseplan.exceptions module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.BathymetryError"><code class="docutils literal notranslate"><span class="pre">BathymetryError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.ConfigError"><code class="docutils literal notranslate"><span class="pre">ConfigError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.CruisePlanError"><code class="docutils literal notranslate"><span class="pre">CruisePlanError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.FileError"><code class="docutils literal notranslate"><span class="pre">FileError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.UnresolvedReferenceError"><code class="docutils literal notranslate"><span class="pre">UnresolvedReferenceError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cruiseplan.exceptions.YAMLIOError"><code class="docutils literal notranslate"><span class="pre">YAMLIOError</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.interactive.html">Interactive pickers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.output.html">Output formats</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.runtime.html">Runtime Classes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.timeline.html">Timeline &amp; Scheduling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cruiseplan.utils.html">General Utilities</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../migrating_0_7_0.html">Upgrading from 0.6 to 0.7</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../migrating_0_6_0.html">Upgrading from 0.5 to 0.6</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">CruisePlan v0.5.0</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="modules.html">CruisePlan API</a></li>
+      <li class="breadcrumb-item active">cruiseplan.exceptions module</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-cruiseplan.exceptions">
+<span id="cruiseplan-exceptions-module"></span><h1>cruiseplan.exceptions module<a class="headerlink" href="#module-cruiseplan.exceptions" title="Link to this heading"></a></h1>
+<p>Errors raised for problems with the user’s input; the CLI prints each on one line.</p>
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.BathymetryError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">BathymetryError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#BathymetryError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.BathymetryError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#cruiseplan.exceptions.CruisePlanError" title="cruiseplan.exceptions.CruisePlanError"><code class="xref py py-class docutils literal notranslate"><span class="pre">CruisePlanError</span></code></a></p>
+<p>Bathymetry data is missing or cannot be read.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.ConfigError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">ConfigError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#ConfigError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.ConfigError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#cruiseplan.exceptions.CruisePlanError" title="cruiseplan.exceptions.CruisePlanError"><code class="xref py py-class docutils literal notranslate"><span class="pre">CruisePlanError</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></p>
+<p>The cruise configuration is invalid.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.CruisePlanError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">CruisePlanError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#CruisePlanError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.CruisePlanError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>Base class for every error about the user’s configuration, files or data.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.FileError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">FileError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#FileError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.FileError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#cruiseplan.exceptions.CruisePlanError" title="cruiseplan.exceptions.CruisePlanError"><code class="xref py py-class docutils literal notranslate"><span class="pre">CruisePlanError</span></code></a></p>
+<p>A file cannot be read or written.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.UnresolvedReferenceError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">UnresolvedReferenceError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#UnresolvedReferenceError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.UnresolvedReferenceError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#cruiseplan.exceptions.ConfigError" title="cruiseplan.exceptions.ConfigError"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConfigError</span></code></a></p>
+<p>A leg, cluster or section names a point, line, area or port that is not defined.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="cruiseplan.exceptions.YAMLIOError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">cruiseplan.exceptions.</span></span><span class="sig-name descname"><span class="pre">YAMLIOError</span></span><a class="reference internal" href="../_modules/cruiseplan/exceptions.html#YAMLIOError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#cruiseplan.exceptions.YAMLIOError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#cruiseplan.exceptions.FileError" title="cruiseplan.exceptions.FileError"><code class="xref py py-class docutils literal notranslate"><span class="pre">FileError</span></code></a></p>
+<p>A YAML file cannot be read, parsed or written.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="cruiseplan.data.html" class="btn btn-neutral float-left" title="Data - Bathymetry &amp; Pangaea" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="cruiseplan.interactive.html" class="btn btn-neutral float-right" title="Interactive pickers" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p></p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
