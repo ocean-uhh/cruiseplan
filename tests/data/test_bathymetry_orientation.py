@@ -155,12 +155,13 @@ def _write_classic_copy(path: Path) -> None:
         dst.createVariable("z", "i2", ("lat", "lon"))[:] = src["elevation"][:]
 
 
-def test_truncated_classic_file_is_refused(tmp_path, caplog):
+@pytest.mark.parametrize("cut", [lambda n: n // 3, lambda n: n - 4])
+def test_truncated_classic_file_is_refused(tmp_path, caplog, cut):
     """A cut-off classic file opens without error, so its length is checked."""
     target = tmp_path / bathy_module.ETOPO_FILENAME
     _write_classic_copy(target)
     data = target.read_bytes()
-    target.write_bytes(data[: len(data) // 3])
+    target.write_bytes(data[: cut(len(data))])
     with caplog.at_level(logging.WARNING, logger="cruiseplan.data.bathymetry"):
         manager = bathy_module.BathymetryManager(
             source="etopo2022", data_dir=str(tmp_path)

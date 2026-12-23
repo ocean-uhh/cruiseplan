@@ -145,7 +145,124 @@ def _depth_variable(dataset: nc.Dataset, preferred: str) -> str:
     )
 
 
-_CLASSIC_MODELS = ("NETCDF3_CLASSIC", "NETCDF3_64BIT_OFFSET", "NETCDF3_64BIT_DATA")
+# netCDF classic-format type code -> bytes per value
+_CLASSIC_TYPE_SIZES = {
+    1: 1,
+    2: 1,
+    3: 2,
+    4: 4,
+    5: 4,
+    6: 8,
+    7: 1,
+    8: 2,
+    9: 4,
+    10: 8,
+    11: 8,
+}
+
+
+class _HeaderReader:
+    """Read the big-endian fields of a netCDF classic-format header."""
+
+    def __init__(self, data: bytes, version: int) -> None:
+        """
+        Start reading after the 4-byte magic number.
+
+        Parameters
+        ----------
+        data : bytes
+            The start of the file, long enough to hold the whole header.
+        version : int
+            Format version byte: 1 (classic), 2 (64-bit offset) or 5 (64-bit data).
+        """
+        self.data = data
+        self.pos = 4
+        self.count_size = 8 if version == 5 else 4
+        self.offset_size = 4 if version == 1 else 8
+
+    def int(self, size: int) -> int:
+        """Return the next unsigned big-endian integer of ``size`` bytes."""
+        if self.pos + size > len(self.data):
+            raise ValueError("header runs past the bytes read")
+        value = int.from_bytes(self.data[self.pos : self.pos + size], "big")
+        self.pos += size
+        return value
+
+    def count(self) -> int:
+        """Return the next element count (4 or 8 bytes)."""
+        return self.int(self.count_size)
+
+    def skip_name(self) -> None:
+        """Skip a name: a count, then that many bytes padded to 4."""
+        length = self.count()
+        self.pos += -(-length // 4) * 4
+
+    def skip_attributes(self) -> None:
+        """Skip an attribute list."""
+        self.int(4)
+        for _ in range(self.count()):
+            self.skip_name()
+            size = _CLASSIC_TYPE_SIZES[self.int(4)]
+            nbytes = self.count() * size
+            self.pos += -(-nbytes // 4) * 4
+
+
+def _classic_end_offset(file_path: Path, data_size: int = 1 << 20) -> int:
+    """
+    Return the byte offset where a classic-format file's data should end.
+
+    Parameters
+    ----------
+    file_path : Path
+        Path of a netCDF classic-format file (version 1, 2 or 5).
+    data_size : int, optional
+        Bytes read from the start of the file to parse the header (1 MiB).
+
+    Returns
+    -------
+    int
+        The largest ``begin + bytes`` over the fixed-size variables, and the
+        end of the record section if there is one, from the header.
+
+    Raises
+    ------
+    ValueError
+        If the file does not start with a classic-format header that fits in
+        the bytes read.
+    """
+    with file_path.open("rb") as handle:
+        data = handle.read(data_size)
+    if data[:3] != b"CDF" or len(data) < 4 or data[3] not in (1, 2, 5):
+        raise ValueError(f"{file_path} is not a netCDF classic-format file")
+    reader = _HeaderReader(data, data[3])
+    numrecs = reader.count()
+    reader.int(4)
+    lengths = []
+    for _ in range(reader.count()):
+        reader.skip_name()
+        lengths.append(reader.count())
+    reader.skip_attributes()
+    reader.int(4)
+    end = 0
+    record_begin, record_size = None, 0
+    for _ in range(reader.count()):
+        reader.skip_name()
+        dimids = [reader.count() for _ in range(reader.count())]
+        reader.skip_attributes()
+        size = _CLASSIC_TYPE_SIZES[reader.int(4)]
+        reader.count()
+        begin = reader.int(reader.offset_size)
+        is_record = bool(dimids) and lengths[dimids[0]] == 0
+        for dimid in dimids[1:] if is_record else dimids:
+            size *= lengths[dimid]
+        if is_record:
+            record_begin = begin if record_begin is None else min(record_begin, begin)
+            record_size += size
+        else:
+            end = max(end, begin + size)
+    if record_begin is not None:
+        end = max(end, record_begin + numrecs * record_size)
+    return end
 
 
 def _data_is_complete(dataset: nc.Dataset, file_path: Path) -> bool:
@@ -154,29 +271,28 @@ def _data_is_complete(dataset: nc.Dataset, file_path: Path) -> bool:
 
     A truncated classic (netCDF-3) file opens without error and reads 0 past
     the cut-off; a truncated netCDF-4 file fails to open. So only classic files
-    need this check.
+    need this check, which compares the size on disk with the end of the data
+    given by the variable offsets in the header.
 
     Parameters
     ----------
     dataset : netCDF4.Dataset
         The open file.
     file_path : Path
-        Its path, for the size on disk.
+        Its path, for the header and the size on disk.
 
     Returns
     -------
     bool
-        True for a netCDF-4 file, or a classic file at least as long as the
-        bytes of its fixed-size variables.
+        True for a netCDF-4 file, or a classic file that reaches the end of
+        its data.
     """
-    if dataset.data_model not in _CLASSIC_MODELS:
+    if not str(dataset.data_model).startswith("NETCDF3"):
         return True
-    expected = sum(
-        variable.size * variable.dtype.itemsize
-        for variable in dataset.variables.values()
-        if not any(dataset.dimensions[d].isunlimited() for d in variable.dimensions)
-    )
-    return file_path.stat().st_size >= expected
+    try:
+        return file_path.stat().st_size >= _classic_end_offset(file_path)
+    except (OSError, ValueError, KeyError, IndexError):
+        return False
 
 
 def is_complete_bathymetry(file_path: Path) -> bool:

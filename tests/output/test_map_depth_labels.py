@@ -6,17 +6,18 @@ subset near Halifax (``tests/fixtures/bathymetry/gebco2025_halifax_subset.nc``,
 ocean to -143 m) and must label it as depth.
 """
 
+import matplotlib
+
+matplotlib.use("Agg")  # non-interactive backend, set before pyplot is imported
+
 import shutil
 from pathlib import Path
 
-import matplotlib
 import matplotlib.pyplot as plt
 import pytest
 
 import cruiseplan.data.bathymetry as bathy_module
 from cruiseplan.output.map_generator import _depth_label, _draw_map
-
-matplotlib.use("Agg")
 
 HALIFAX = (
     Path(__file__).parent.parent
