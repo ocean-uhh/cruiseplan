@@ -118,8 +118,8 @@ def test_missing_file_warns_with_path_and_command(tmp_path, caplog):
     assert "cruiseplan bathymetry --bathy-source etopo2022" in record.getMessage()
 
 
-def test_small_file_returns_fill_depth(tmp_path, caplog):
-    """A partial download is not read; depths are the fill value."""
+def test_partial_download_returns_fill_depth(tmp_path, caplog):
+    """A partial download cannot be read; depths are the fill value."""
     (tmp_path / bathy_module.ETOPO_FILENAME).write_bytes(b"partial")
     with caplog.at_level("WARNING", logger="cruiseplan.data.bathymetry"):
         manager = bathy_module.BathymetryManager(
@@ -127,7 +127,7 @@ def test_small_file_returns_fill_depth(tmp_path, caplog):
         )
     assert manager.available is False
     assert manager.get_depth_at_point(45.0, -45.0) == DEFAULT_DEPTH
-    assert "too small" in caplog.text
+    assert "incomplete download" in caplog.text
 
 
 def test_gebco2023_download_raises(tmp_path):
@@ -299,8 +299,8 @@ This test suite targets the missing coverage areas with simpler, more reliable t
 class TestBathymetrySimpleCoverage:
     """Simplified tests to improve bathymetry coverage."""
 
-    def test_initialization_with_small_file(self, tmp_path):
-        """Test initialization when bathymetry file exists but is too small."""
+    def test_initialization_with_partial_file(self, tmp_path):
+        """Test initialization when bathymetry file exists but cannot be read."""
         # Create a small file that will be detected as incomplete
         bathymetry_dir = tmp_path / "data" / "bathymetry"
         bathymetry_dir.mkdir(parents=True, exist_ok=True)
@@ -316,18 +316,17 @@ class TestBathymetrySimpleCoverage:
             # Unavailable due to small file
             assert manager.available is False
 
-            # Should log warning about small file
+            # Should log warning about the unreadable file
             mock_logger.warning.assert_called()
             warning_call = mock_logger.warning.call_args[0][0]
-            assert "too small" in warning_call
+            assert "incomplete download" in warning_call
 
     def test_initialization_with_corrupted_netcdf_file(self, tmp_path):
         """Test initialization when NetCDF file exists but is corrupted."""
-        # Create a large file that passes size check but fails NetCDF loading
+        # Create a file that fails NetCDF loading
         bathymetry_dir = tmp_path / "data" / "bathymetry"
         bathymetry_dir.mkdir(parents=True, exist_ok=True)
         etopo_file = bathymetry_dir / bathy_module.ETOPO_FILENAME
-        # Create a file larger than 450 MB (simulate with just marking it)
         large_content = b"corrupted netcdf content" * 1000000  # ~25 MB
         etopo_file.write_bytes(large_content)
 

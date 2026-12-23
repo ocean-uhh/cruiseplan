@@ -21,6 +21,7 @@ import folium
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.ticker import FuncFormatter
 
 from cruiseplan.data.bathymetry import get_bathymetry_manager
 from cruiseplan.data.eez_boundaries import load_eez_data
@@ -676,7 +677,7 @@ def plot_bathymetry(
                     alpha=0.9,
                 )
                 # Add labels to the line contours
-                ax.clabel(cs_lines, inline=True, fontsize=8, fmt="%d")
+                ax.clabel(cs_lines, inline=True, fontsize=8, fmt=_format_depth)
 
             except (ValueError, TypeError) as e:
                 logger.warning(
@@ -746,6 +747,43 @@ def plot_cruise_elements(
     logger.info(
         f"Map displayed with {len(map_data.get('points', []))} points, {len(map_data.get('lines', []))} lines, {len(map_data.get('areas', []))} areas"
     )
+
+
+def _format_depth(elevation: float) -> str:
+    """
+    Return a contour label in depth (m, positive down) for an elevation level.
+
+    Parameters
+    ----------
+    elevation : float
+        Contour level as elevation in m, negative below sea level.
+
+    Returns
+    -------
+    str
+        Depth in m as a whole number, e.g. ``"2500"`` for an elevation of -2500,
+        and ``"0"`` (not ``"-0"``) at sea level.
+    """
+    return f"{-elevation + 0.0:.0f}"
+
+
+def _format_depth_tick(elevation: float, _pos: int | None = None) -> str:
+    """
+    Return a colorbar tick label in depth (m, positive down) for an elevation.
+
+    Parameters
+    ----------
+    elevation : float
+        Tick value as elevation in m, negative below sea level.
+    _pos : int or None, optional
+        Tick position, passed by matplotlib's ``FuncFormatter``; not used.
+
+    Returns
+    -------
+    str
+        Depth in m as a whole number, as :func:`_format_depth`.
+    """
+    return _format_depth(elevation)
 
 
 def _set_extent(ax: "Axes", display_bounds: tuple[float, float, float, float]) -> None:
@@ -1230,6 +1268,12 @@ def _draw_map(
 
         # Create colorbar in the manually positioned axes
         cbar = plt.colorbar(cs_filled, cax=cbar_ax)
+        # The grid holds elevation (negative below sea level); label the
+        # colorbar in depth, positive down, and leave land levels unlabelled.
+        levels = getattr(cs_filled, "levels", None)
+        if levels is not None:
+            cbar.set_ticks([level for level in levels if level <= 0])
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(_format_depth_tick))
         cbar.set_label("Depth (m)", rotation=270, labelpad=15)
 
 

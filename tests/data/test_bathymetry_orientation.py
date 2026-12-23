@@ -130,3 +130,80 @@ def test_ocean_point_gets_positive_depth(tmp_path, halifax_source):
     stn = _enrich_station_at(tmp_path, halifax_source, *OCEAN_POINT)
     assert stn["water_depth_m"] == pytest.approx(-OCEAN_ELEVATION)
     assert stn["bathymetry_source"] == halifax_source
+
+
+def test_regional_subset_under_etopo_name_is_read(tmp_path):
+    """A regional subset far below the global file's size is read, not refused."""
+    target = tmp_path / bathy_module.ETOPO_FILENAME
+    target.write_bytes((BATHY_DIR / HALIFAX_FILE).read_bytes())
+    manager = bathy_module.BathymetryManager(source="etopo2022", data_dir=str(tmp_path))
+    assert manager.available is True
+    assert manager.get_depth_at_point(*OCEAN_POINT) == pytest.approx(OCEAN_ELEVATION)
+    assert bathy_module.check_bathymetry_availability("etopo2022", str(tmp_path))
+
+
+def _write_classic_copy(path: Path) -> None:
+    """Write the Halifax subset as a classic (netCDF-3) file with ``z``."""
+    with (
+        nc.Dataset(BATHY_DIR / HALIFAX_FILE) as src,
+        nc.Dataset(path, "w", format="NETCDF3_64BIT_OFFSET") as dst,
+    ):
+        dst.createDimension("lat", src.dimensions["lat"].size)
+        dst.createDimension("lon", src.dimensions["lon"].size)
+        dst.createVariable("lat", "f8", ("lat",))[:] = src["lat"][:]
+        dst.createVariable("lon", "f8", ("lon",))[:] = src["lon"][:]
+        dst.createVariable("z", "i2", ("lat", "lon"))[:] = src["elevation"][:]
+
+
+@pytest.mark.parametrize("cut", [lambda n: n // 3, lambda n: n - 4])
+def test_truncated_classic_file_is_refused(tmp_path, caplog, cut):
+    """A cut-off classic file opens without error, so its length is checked."""
+    target = tmp_path / bathy_module.ETOPO_FILENAME
+    _write_classic_copy(target)
+    data = target.read_bytes()
+    target.write_bytes(data[: cut(len(data))])
+    with caplog.at_level(logging.WARNING, logger="cruiseplan.data.bathymetry"):
+        manager = bathy_module.BathymetryManager(
+            source="etopo2022", data_dir=str(tmp_path)
+        )
+    assert manager.available is False
+    assert manager.get_depth_at_point(*OCEAN_POINT) == DEFAULT_DEPTH
+    assert "incomplete download" in caplog.text
+    assert not bathy_module.check_bathymetry_availability("etopo2022", str(tmp_path))
+
+
+def test_complete_classic_file_is_read(tmp_path):
+    """The same classic file, whole, is read."""
+    _write_classic_copy(tmp_path / bathy_module.ETOPO_FILENAME)
+    manager = bathy_module.BathymetryManager(source="etopo2022", data_dir=str(tmp_path))
+    assert manager.available is True
+    assert manager.get_depth_at_point(*OCEAN_POINT) == pytest.approx(OCEAN_ELEVATION)
+
+
+@pytest.mark.parametrize(
+    ("download", "filename"),
+    [
+        (bathy_module._download_etopo2022, bathy_module.ETOPO_FILENAME),
+        (bathy_module._download_gebco2025, bathy_module.GEBCO_NC_FILENAME),
+    ],
+)
+def test_download_keeps_regional_subset(tmp_path, monkeypatch, download, filename):
+    """The download step keeps a regional subset: no prompt, no delete."""
+    target = tmp_path / filename
+    target.write_bytes((BATHY_DIR / HALIFAX_FILE).read_bytes())
+
+    def _no_prompt(_prompt: str) -> str:
+        raise AssertionError("the download step asked to delete a usable file")
+
+    monkeypatch.setattr("builtins.input", _no_prompt)
+    assert download(str(tmp_path)) == str(target)
+    assert target.read_bytes() == (BATHY_DIR / HALIFAX_FILE).read_bytes()
+
+
+def test_ensure_gebco_keeps_regional_subset(tmp_path):
+    """``ensure_gebco_2025`` keeps a regional subset instead of deleting it."""
+    target = tmp_path / bathy_module.GEBCO_NC_FILENAME
+    target.write_bytes((BATHY_DIR / HALIFAX_FILE).read_bytes())
+    manager = bathy_module.BathymetryManager(source="gebco2025", data_dir=str(tmp_path))
+    assert manager.ensure_gebco_2025(silent_if_exists=True) is True
+    assert target.exists()

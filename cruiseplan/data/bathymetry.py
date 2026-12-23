@@ -52,7 +52,9 @@ MSM142_LEGACY_NC_FILENAME = "msm142.nc"  # Legacy filename
 DEPTH_CONTOURS = [-5000, -4000, -3000, -2000, -1000, -750, -500, -200, -100, -50, 0]
 
 # Source identifier -> (file name in the bathymetry directory, minimum size in MB).
-# A file smaller than the minimum is treated as a partial download.
+# The minimum size is used only by the download step, to spot a partial download
+# of the global file. Reading accepts any file of that name with lat, lon and a
+# depth variable, so a regional subset can be used.
 SOURCE_FILES: dict[str, tuple[str, float]] = {
     "etopo2022": (ETOPO_FILENAME, 450),  # ~491 MB
     "gebco2025": (GEBCO_NC_FILENAME, 6900),  # ~7.5 GB
@@ -80,7 +82,8 @@ def source_file(source: str) -> tuple[str, float]:
     Returns
     -------
     tuple of (str, float)
-        File name inside the bathymetry directory and minimum size in MB.
+        File name inside the bathymetry directory and the minimum size in MB
+        of a complete download of that file.
     """
     return SOURCE_FILES.get(source, (f"{source}.nc", 10))
 
@@ -111,13 +114,224 @@ def _available_alternatives(exclude: str, data_dir: Path) -> list[str]:
     return alternatives
 
 
+def _depth_variable(dataset: nc.Dataset, preferred: str) -> str:
+    """
+    Return the name of the elevation variable in a bathymetry file.
+
+    Parameters
+    ----------
+    dataset : netCDF4.Dataset
+        Open bathymetry file.
+    preferred : str
+        Name expected for the source (``"z"`` for ETOPO, ``"elevation"`` for
+        GEBCO); used when present.
+
+    Returns
+    -------
+    str
+        ``preferred`` if the file has it, else ``"z"`` or ``"elevation"``,
+        whichever the file has.
+
+    Raises
+    ------
+    KeyError
+        If the file has none of them.
+    """
+    for name in (preferred, "z", "elevation"):
+        if name in dataset.variables:
+            return name
+    raise KeyError(
+        f"no elevation variable ('z' or 'elevation') in {dataset.filepath()}"
+    )
+
+
+# netCDF classic-format type code -> bytes per value
+_CLASSIC_TYPE_SIZES = {
+    1: 1,
+    2: 1,
+    3: 2,
+    4: 4,
+    5: 4,
+    6: 8,
+    7: 1,
+    8: 2,
+    9: 4,
+    10: 8,
+    11: 8,
+}
+
+
+class _HeaderReader:
+    """Read the big-endian fields of a netCDF classic-format header."""
+
+    def __init__(self, data: bytes, version: int) -> None:
+        """
+        Start reading after the 4-byte magic number.
+
+        Parameters
+        ----------
+        data : bytes
+            The start of the file, long enough to hold the whole header.
+        version : int
+            Format version byte: 1 (classic), 2 (64-bit offset) or 5 (64-bit data).
+        """
+        self.data = data
+        self.index = 4
+        self.count_size = 8 if version == 5 else 4
+        self.offset_size = 4 if version == 1 else 8
+
+    def parse_int(self, size: int) -> int:
+        """Return the next unsigned big-endian integer of ``size`` bytes."""
+        if self.index + size > len(self.data):
+            raise ValueError("header runs past the bytes read")
+        value = int.from_bytes(self.data[self.index : self.index + size], "big")
+        self.index += size
+        return value
+
+    def parse_count(self) -> int:
+        """Return the next element count (4 or 8 bytes)."""
+        return self.parse_int(self.count_size)
+
+    def skip_name(self) -> None:
+        """Skip a name: a count, then that many bytes padded to 4."""
+        length = self.parse_count()
+        self.index += -(-length // 4) * 4
+
+    def skip_attributes(self) -> None:
+        """Skip an attribute list."""
+        self.parse_int(4)
+        for _ in range(self.parse_count()):
+            self.skip_name()
+            size = _CLASSIC_TYPE_SIZES[self.parse_int(4)]
+            n_bytes = self.parse_count() * size
+            self.index += -(-n_bytes // 4) * 4
+
+
+def _classic_end_offset(file_path: Path, n_bytes: int = 1 << 20) -> int:
+    """
+    Return the byte offset where a classic-format file's data should end.
+
+    Parameters
+    ----------
+    file_path : Path
+        Path of a netCDF classic-format file (version 1, 2 or 5).
+    n_bytes : int, optional
+        Bytes read from the start of the file to parse the header (1 MiB).
+
+    Returns
+    -------
+    int
+        The largest ``begin + bytes`` over the fixed-size variables, and the
+        end of the record section if there is one, from the header.
+
+    Raises
+    ------
+    ValueError
+        If the file does not start with a classic-format header that fits in
+        the bytes read.
+    """
+    with file_path.open("rb") as handle:
+        data = handle.read(n_bytes)
+    if data[:3] != b"CDF" or len(data) < 4 or data[3] not in (1, 2, 5):
+        raise ValueError(f"{file_path} is not a netCDF classic-format file")
+    reader = _HeaderReader(data, data[3])
+    numrecs = reader.parse_count()
+    reader.parse_int(4)
+    lengths = []
+    for _ in range(reader.parse_count()):
+        reader.skip_name()
+        lengths.append(reader.parse_count())
+    reader.skip_attributes()
+    reader.parse_int(4)
+    end = 0
+    record_begin, record_size = None, 0
+    for _ in range(reader.parse_count()):
+        reader.skip_name()
+        dimids = [reader.parse_count() for _ in range(reader.parse_count())]
+        reader.skip_attributes()
+        size = _CLASSIC_TYPE_SIZES[reader.parse_int(4)]
+        reader.parse_count()
+        begin = reader.parse_int(reader.offset_size)
+        is_record = bool(dimids) and lengths[dimids[0]] == 0
+        for dimid in dimids[1:] if is_record else dimids:
+            size *= lengths[dimid]
+        if is_record:
+            record_begin = begin if record_begin is None else min(record_begin, begin)
+            record_size += size
+        else:
+            end = max(end, begin + size)
+    if record_begin is not None:
+        end = max(end, record_begin + numrecs * record_size)
+    return end
+
+
+def _has_all_data(dataset: nc.Dataset, file_path: Path) -> bool:
+    """
+    Return False if a classic-format file is shorter than its header says.
+
+    A truncated classic (netCDF-3) file opens without error and reads 0 past
+    the cut-off; a truncated netCDF-4 file fails to open. So only classic files
+    need this check, which compares the size on disk with the end of the data
+    given by the variable offsets in the header.
+
+    Parameters
+    ----------
+    dataset : netCDF4.Dataset
+        The open file.
+    file_path : Path
+        Its path, for the header and the size on disk.
+
+    Returns
+    -------
+    bool
+        True for a netCDF-4 file, or a classic file that reaches the end of
+        its data.
+    """
+    if not str(dataset.data_model).startswith("NETCDF3"):
+        return True
+    try:
+        return file_path.stat().st_size >= _classic_end_offset(file_path)
+    except (OSError, ValueError, KeyError, IndexError):
+        return False
+
+
+def is_complete_bathymetry(file_path: Path) -> bool:
+    """
+    Return True if a file can be used as a bathymetry grid.
+
+    Parameters
+    ----------
+    file_path : Path
+        Path of the bathymetry file.
+
+    Returns
+    -------
+    bool
+        True if the file exists, opens, has ``lat``, ``lon`` and a depth
+        variable (``z`` or ``elevation``), and is not truncated. A regional
+        subset of any size counts.
+    """
+    if not file_path.exists():
+        return False
+    try:
+        with nc.Dataset(file_path, "r") as dataset:
+            _depth_variable(dataset, "z")
+            return (
+                "lat" in dataset.variables
+                and "lon" in dataset.variables
+                and _has_all_data(dataset, file_path)
+            )
+    except (OSError, KeyError, RuntimeError):
+        return False
+
+
 class BathymetryManager:
     """
     Handles ETOPO bathymetry data with lazy loading and bilinear interpolation.
 
     Manages bathymetric data from ETOPO and GEBCO datasets, providing depth
     lookups and grid subsets for oceanographic applications. When the file for
-    ``source`` is missing, too small or unreadable, depth lookups return
+    ``source`` is missing or unreadable, depth lookups return
     ``DEFAULT_DEPTH`` and grid subsets are empty; a warning names the file.
 
     Attributes
@@ -195,7 +409,7 @@ class BathymetryManager:
 
     def _initialize_data(self) -> None:
         """Open the bathymetry file, or warn and leave the manager unavailable."""
-        filename, min_size_mb = source_file(self.source)
+        filename, _ = source_file(self.source)
         file_path = self.file_path = self.data_dir / filename
         self.available = False
 
@@ -206,14 +420,6 @@ class BathymetryManager:
             stack = traceback.extract_stack()
             if not any("download" in frame.name.lower() for frame in stack[-10:]):
                 self._warn_unavailable(f"No bathymetry file found at {file_path}")
-            return
-
-        file_size_mb = file_path.stat().st_size / (1024 * 1024)
-        if file_size_mb < min_size_mb:
-            self._warn_unavailable(
-                f"Bathymetry file at {file_path} is too small "
-                f"({file_size_mb:.1f} MB, expected at least {min_size_mb} MB)"
-            )
             return
 
         try:
@@ -229,11 +435,24 @@ class BathymetryManager:
             self._lon_flipped = bool(np.size(lon_arr) > 1 and lon_arr[0] > lon_arr[-1])
             self._lats = lat_arr[::-1] if self._lat_flipped else lat_arr
             self._lons = lon_arr[::-1] if self._lon_flipped else lon_arr
-            self._depth_var_name = self._get_depth_variable_name()
+            self._depth_var_name = _depth_variable(
+                self._dataset, self._get_depth_variable_name()
+            )
+            if not _has_all_data(self._dataset, file_path):
+                self._dataset.close()
+                self._dataset = None
+                self._warn_unavailable(
+                    f"Bathymetry file at {file_path} is shorter than its header "
+                    "says (an incomplete download)"
+                )
+                return
             self.available = True
             logger.info(f"Loaded bathymetry from {file_path}")
         except (OSError, KeyError, RuntimeError) as e:
-            self._warn_unavailable(f"Failed to read bathymetry file {file_path}: {e}")
+            self._warn_unavailable(
+                f"Failed to read bathymetry file {file_path} "
+                f"(an incomplete download cannot be read): {e}"
+            )
 
     def _warn_unavailable(self, reason: str) -> None:
         """Log why depths will be the fill value and how to get the file."""
@@ -448,6 +667,12 @@ class BathymetryManager:
         """
         gebco_nc_path = self.data_dir / GEBCO_NC_FILENAME
 
+        # A readable, complete file (a regional subset too) is kept as it is.
+        if is_complete_bathymetry(gebco_nc_path):
+            if not silent_if_exists:
+                logger.info(f"GEBCO 2025 already available at {gebco_nc_path}")
+            return True
+
         # Check if file exists and has correct size (~7.5GB)
         if gebco_nc_path.exists():
             file_size_gb = gebco_nc_path.stat().st_size / (1024**3)
@@ -645,6 +870,9 @@ def _download_gebco2025(target_dir: str) -> str | bool:
     output_dir.mkdir(parents=True, exist_ok=True)
     gebco_path = output_dir / GEBCO_NC_FILENAME
 
+    if is_complete_bathymetry(gebco_path):
+        logger.info(f"File already exists at {gebco_path}")
+        return str(gebco_path)
     if gebco_path.exists():
         file_size_gb = gebco_path.stat().st_size / (1024**3)
         if file_size_gb >= 6.9:
@@ -684,6 +912,9 @@ def _download_etopo2022(target_dir: str) -> str | bool | None:
     output_dir.mkdir(parents=True, exist_ok=True)
     local_path = output_dir / ETOPO_FILENAME
 
+    if is_complete_bathymetry(local_path):
+        logger.info(f"File already exists at {local_path}")
+        return str(local_path)
     if local_path.exists():
         file_size_mb = local_path.stat().st_size / (1024 * 1024)
         if file_size_mb >= 450:
@@ -807,13 +1038,11 @@ def check_bathymetry_availability(
     Returns
     -------
     bool
-        True if the file exists and is at least the minimum expected size.
+        True if the file passes :func:`is_complete_bathymetry`. A regional
+        subset counts.
     """
-    filename, min_size_mb = source_file(source)
-    file_path = Path(data_dir) / filename
-    if not file_path.is_file():
-        return False
-    return file_path.stat().st_size / (1024 * 1024) >= min_size_mb
+    filename, _ = source_file(source)
+    return is_complete_bathymetry(Path(data_dir) / filename)
 
 
 # Managers shared within one pipeline call (see shared_bathymetry)
