@@ -30,6 +30,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A leg whose `first_activity` or `last_activity` names no point, line, area, inline activity or port is reported with a warning; it becomes an error in 0.9.0 (#TBD).
 - `cruiseplan pangaea` labels datasets with their campaign again with pangaeapy 1.1.1 and later; re-run it to replace saved files with title labels (#TBD).
 
 ### Removed
