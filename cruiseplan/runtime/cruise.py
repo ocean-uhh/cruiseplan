@@ -9,6 +9,7 @@ all organizational units in the cruise planning hierarchy.
 """
 
 import logging
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +18,9 @@ from cruiseplan.config.activities import (
     LineDefinition,
     PointDefinition,
 )
-from cruiseplan.config.cruise_config import CruiseConfig
+from cruiseplan.config.cruise_config import CruiseConfig, LegDefinition
 from cruiseplan.config.loader import prepare_config
-from cruiseplan.config.ports import resolve_port_reference
+from cruiseplan.config.ports import GLOBAL_PORTS, resolve_port_reference
 from cruiseplan.config.values import StrategyEnum
 from cruiseplan.config.yaml_io import load_yaml
 from cruiseplan.exceptions import UnresolvedReferenceError
@@ -31,6 +32,10 @@ from cruiseplan.runtime.organizational import (
 from cruiseplan.runtime.serialization import deserialize_inline_definition
 
 logger = logging.getLogger(__name__)
+
+#: Release from which an undefined ``first_activity`` or ``last_activity``
+#: stops loading; until then it is a warning.
+UNDEFINED_ANCHOR_ERROR_IN = "0.9.0"
 
 
 # TODO Question - why do we not also have a "leg_registry" and maybe a "cluster_registry"?
@@ -153,8 +158,6 @@ class CruiseInstance:
             If any referenced station or transit ID is not found in the
             corresponding registry.
         """
-        # Note: Global anchor validation removed - waypoints are now handled at leg level
-
         for leg in self.config.legs:
             # Resolve Direct Leg Activities (modern field)
             if leg.activities:
@@ -168,6 +171,45 @@ class CruiseInstance:
                         cluster.activities = self._resolve_mixed_list(
                             cluster.activities
                         )
+
+            self._check_leg_anchors(leg)
+
+    def _check_leg_anchors(self, leg: LegDefinition) -> None:
+        """
+        Warn if a leg's ``first_activity`` or ``last_activity`` is undefined.
+
+        An anchor may name a point, line or area in a catalog, an inline
+        activity of the leg, or a port (the cruise's ``ports`` or
+        ``GLOBAL_PORTS``). An undefined anchor is a warning until
+        :data:`UNDEFINED_ANCHOR_ERROR_IN`, then an error.
+
+        Parameters
+        ----------
+        leg : LegDefinition
+            Leg whose ``activities`` and cluster activities are already resolved.
+        """
+        inline = list(leg.activities or [])
+        for cluster in leg.clusters or []:
+            inline.extend(cluster.activities or [])
+        inline_names = {getattr(item, "name", None) for item in inline}
+        for field in ("first_activity", "last_activity"):
+            ref = getattr(leg, field, None)
+            if not isinstance(ref, str):
+                continue
+            if (
+                self._anchor_exists_in_catalog(ref)
+                or ref in inline_names
+                or ref in self.port_registry
+                or ref in GLOBAL_PORTS
+            ):
+                continue
+            warnings.warn(
+                f"Leg '{leg.name}': {field} '{ref}' not found in any Catalog "
+                "(Points, Lines, Areas) or port registry; this is an error from "
+                f"cruiseplan {UNDEFINED_ANCHOR_ERROR_IN}.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     # TODO update docstring, I don't think we have "Station" and "Transit" are these supposed to be human readable for "operation_type"?
     def _resolve_list(
