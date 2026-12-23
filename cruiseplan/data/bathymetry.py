@@ -176,38 +176,38 @@ class _HeaderReader:
             Format version byte: 1 (classic), 2 (64-bit offset) or 5 (64-bit data).
         """
         self.data = data
-        self.pos = 4
+        self.index = 4
         self.count_size = 8 if version == 5 else 4
         self.offset_size = 4 if version == 1 else 8
 
-    def int(self, size: int) -> int:
+    def parse_int(self, size: int) -> int:
         """Return the next unsigned big-endian integer of ``size`` bytes."""
-        if self.pos + size > len(self.data):
+        if self.index + size > len(self.data):
             raise ValueError("header runs past the bytes read")
-        value = int.from_bytes(self.data[self.pos : self.pos + size], "big")
-        self.pos += size
+        value = int.from_bytes(self.data[self.index : self.index + size], "big")
+        self.index += size
         return value
 
-    def count(self) -> int:
+    def parse_count(self) -> int:
         """Return the next element count (4 or 8 bytes)."""
-        return self.int(self.count_size)
+        return self.parse_int(self.count_size)
 
     def skip_name(self) -> None:
         """Skip a name: a count, then that many bytes padded to 4."""
-        length = self.count()
-        self.pos += -(-length // 4) * 4
+        length = self.parse_count()
+        self.index += -(-length // 4) * 4
 
     def skip_attributes(self) -> None:
         """Skip an attribute list."""
-        self.int(4)
-        for _ in range(self.count()):
+        self.parse_int(4)
+        for _ in range(self.parse_count()):
             self.skip_name()
-            size = _CLASSIC_TYPE_SIZES[self.int(4)]
-            nbytes = self.count() * size
-            self.pos += -(-nbytes // 4) * 4
+            size = _CLASSIC_TYPE_SIZES[self.parse_int(4)]
+            n_bytes = self.parse_count() * size
+            self.index += -(-n_bytes // 4) * 4
 
 
-def _classic_end_offset(file_path: Path, data_size: int = 1 << 20) -> int:
+def _classic_end_offset(file_path: Path, n_bytes: int = 1 << 20) -> int:
     """
     Return the byte offset where a classic-format file's data should end.
 
@@ -215,7 +215,7 @@ def _classic_end_offset(file_path: Path, data_size: int = 1 << 20) -> int:
     ----------
     file_path : Path
         Path of a netCDF classic-format file (version 1, 2 or 5).
-    data_size : int, optional
+    n_bytes : int, optional
         Bytes read from the start of the file to parse the header (1 MiB).
 
     Returns
@@ -231,27 +231,27 @@ def _classic_end_offset(file_path: Path, data_size: int = 1 << 20) -> int:
         the bytes read.
     """
     with file_path.open("rb") as handle:
-        data = handle.read(data_size)
+        data = handle.read(n_bytes)
     if data[:3] != b"CDF" or len(data) < 4 or data[3] not in (1, 2, 5):
         raise ValueError(f"{file_path} is not a netCDF classic-format file")
     reader = _HeaderReader(data, data[3])
-    numrecs = reader.count()
-    reader.int(4)
+    numrecs = reader.parse_count()
+    reader.parse_int(4)
     lengths = []
-    for _ in range(reader.count()):
+    for _ in range(reader.parse_count()):
         reader.skip_name()
-        lengths.append(reader.count())
+        lengths.append(reader.parse_count())
     reader.skip_attributes()
-    reader.int(4)
+    reader.parse_int(4)
     end = 0
     record_begin, record_size = None, 0
-    for _ in range(reader.count()):
+    for _ in range(reader.parse_count()):
         reader.skip_name()
-        dimids = [reader.count() for _ in range(reader.count())]
+        dimids = [reader.parse_count() for _ in range(reader.parse_count())]
         reader.skip_attributes()
-        size = _CLASSIC_TYPE_SIZES[reader.int(4)]
-        reader.count()
-        begin = reader.int(reader.offset_size)
+        size = _CLASSIC_TYPE_SIZES[reader.parse_int(4)]
+        reader.parse_count()
+        begin = reader.parse_int(reader.offset_size)
         is_record = bool(dimids) and lengths[dimids[0]] == 0
         for dimid in dimids[1:] if is_record else dimids:
             size *= lengths[dimid]
@@ -265,7 +265,7 @@ def _classic_end_offset(file_path: Path, data_size: int = 1 << 20) -> int:
     return end
 
 
-def _data_is_complete(dataset: nc.Dataset, file_path: Path) -> bool:
+def _has_all_data(dataset: nc.Dataset, file_path: Path) -> bool:
     """
     Return False if a classic-format file is shorter than its header says.
 
@@ -319,7 +319,7 @@ def is_complete_bathymetry(file_path: Path) -> bool:
             return (
                 "lat" in dataset.variables
                 and "lon" in dataset.variables
-                and _data_is_complete(dataset, file_path)
+                and _has_all_data(dataset, file_path)
             )
     except (OSError, KeyError, RuntimeError):
         return False
@@ -438,7 +438,7 @@ class BathymetryManager:
             self._depth_var_name = _depth_variable(
                 self._dataset, self._get_depth_variable_name()
             )
-            if not _data_is_complete(self._dataset, file_path):
+            if not _has_all_data(self._dataset, file_path):
                 self._dataset.close()
                 self._dataset = None
                 self._warn_unavailable(

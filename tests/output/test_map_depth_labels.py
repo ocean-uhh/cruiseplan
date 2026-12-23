@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 import cruiseplan.data.bathymetry as bathy_module
-from cruiseplan.output.map_generator import _depth_label, _draw_map
+from cruiseplan.output.map_generator import _draw_map, _format_depth
 
 HALIFAX = (
     Path(__file__).parent.parent
@@ -30,9 +30,9 @@ HALIFAX = (
 @pytest.mark.parametrize(
     ("elevation", "label"), [(-2500.0, "2500"), (-50.0, "50"), (0.0, "0")]
 )
-def test_depth_label_is_positive_down(elevation, label):
+def test_format_depth_is_positive_down(elevation, label):
     """An elevation level is labelled as a positive depth."""
-    assert _depth_label(elevation) == label
+    assert _format_depth(elevation) == label
 
 
 def test_map_colorbar_and_contours_label_positive_depths(tmp_path):

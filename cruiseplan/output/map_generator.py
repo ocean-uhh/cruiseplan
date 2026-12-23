@@ -677,7 +677,7 @@ def plot_bathymetry(
                     alpha=0.9,
                 )
                 # Add labels to the line contours
-                ax.clabel(cs_lines, inline=True, fontsize=8, fmt=_depth_label)
+                ax.clabel(cs_lines, inline=True, fontsize=8, fmt=_format_depth)
 
             except (ValueError, TypeError) as e:
                 logger.warning(
@@ -749,7 +749,7 @@ def plot_cruise_elements(
     )
 
 
-def _depth_label(elevation: float) -> str:
+def _format_depth(elevation: float) -> str:
     """
     Return a contour label in depth (m, positive down) for an elevation level.
 
@@ -767,7 +767,7 @@ def _depth_label(elevation: float) -> str:
     return f"{-elevation + 0.0:.0f}"
 
 
-def _depth_tick(elevation: float, _pos: int | None = None) -> str:
+def _format_depth_tick(elevation: float, _pos: int | None = None) -> str:
     """
     Return a colorbar tick label in depth (m, positive down) for an elevation.
 
@@ -781,9 +781,9 @@ def _depth_tick(elevation: float, _pos: int | None = None) -> str:
     Returns
     -------
     str
-        Depth in m as a whole number, as :func:`_depth_label`.
+        Depth in m as a whole number, as :func:`_format_depth`.
     """
-    return _depth_label(elevation)
+    return _format_depth(elevation)
 
 
 def _set_extent(ax: "Axes", display_bounds: tuple[float, float, float, float]) -> None:
@@ -1273,7 +1273,7 @@ def _draw_map(
         levels = getattr(cs_filled, "levels", None)
         if levels is not None:
             cbar.set_ticks([level for level in levels if level <= 0])
-        cbar.ax.yaxis.set_major_formatter(FuncFormatter(_depth_tick))
+        cbar.ax.yaxis.set_major_formatter(FuncFormatter(_format_depth_tick))
         cbar.set_label("Depth (m)", rotation=270, labelpad=15)
 
 
