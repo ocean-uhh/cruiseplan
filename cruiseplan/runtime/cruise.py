@@ -172,45 +172,52 @@ class CruiseInstance:
                             cluster.activities
                         )
 
-            self._check_leg_anchors(leg)
+            for problem in self._check_leg_anchors(leg):
+                warnings.warn(problem, UserWarning, stacklevel=2)
 
-    def _check_leg_anchors(self, leg: LegDefinition) -> None:
+    def _check_leg_anchors(self, leg: LegDefinition) -> list[str]:
         """
-        Warn if a leg's ``first_activity`` or ``last_activity`` is undefined.
+        Return the leg's undefined ``first_activity`` and ``last_activity``.
 
         An anchor may name a point, line or area in a catalog, an inline
         activity of the leg, or a port (the cruise's ``ports`` or
-        ``GLOBAL_PORTS``; port names match in any case, as port lookup does). An undefined anchor is a warning until
-        :data:`UNDEFINED_ANCHOR_ERROR_IN`, then an error.
+        ``GLOBAL_PORTS``, in any case, as port lookup matches them). An
+        undefined anchor is a warning until :data:`UNDEFINED_ANCHOR_ERROR_IN`,
+        then an error.
 
         Parameters
         ----------
         leg : LegDefinition
             Leg whose ``activities`` and cluster activities are already resolved.
+
+        Returns
+        -------
+        list[str]
+            One message per undefined anchor; empty when both are defined.
         """
-        inline = list(leg.activities or [])
+        inline_activities = list(leg.activities or [])
         for cluster in leg.clusters or []:
-            inline.extend(cluster.activities or [])
-        inline_names = {getattr(item, "name", None) for item in inline}
+            inline_activities.extend(cluster.activities or [])
+        inline_names = {getattr(item, "name", None) for item in inline_activities}
+        problems = []
         for field in ("first_activity", "last_activity"):
-            ref = getattr(leg, field, None)
-            if not isinstance(ref, str):
+            anchor = getattr(leg, field, None)
+            if not isinstance(anchor, str):
                 continue
             if (
-                self._anchor_exists_in_catalog(ref)
-                or ref in inline_names
-                or ref in self.port_registry
-                or ref.lower() in self.port_registry
-                or ref.lower() in GLOBAL_PORTS
+                self._anchor_exists_in_catalog(anchor)
+                or anchor in inline_names
+                or anchor in self.port_registry
+                or anchor.lower() in self.port_registry
+                or anchor.lower() in GLOBAL_PORTS
             ):
                 continue
-            warnings.warn(
-                f"Leg '{leg.name}': {field} '{ref}' not found in any Catalog "
+            problems.append(
+                f"Leg '{leg.name}': {field} '{anchor}' not found in any Catalog "
                 "(Points, Lines, Areas) or port registry; this is an error from "
-                f"cruiseplan {UNDEFINED_ANCHOR_ERROR_IN}.",
-                UserWarning,
-                stacklevel=2,
+                f"cruiseplan {UNDEFINED_ANCHOR_ERROR_IN}."
             )
+        return problems
 
     # TODO update docstring, I don't think we have "Station" and "Transit" are these supposed to be human readable for "operation_type"?
     def _resolve_list(
