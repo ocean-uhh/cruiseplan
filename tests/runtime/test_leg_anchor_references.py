@@ -57,11 +57,10 @@ def test_validate_counts_undefined_leg_anchor(tmp_path):
     assert any("STN_009" in warning for warning in result.warnings)
 
 
-def test_port_anchor_does_not_warn(tmp_path):
-    """A port from the global registry is a defined anchor."""
-    path = _write_case(
-        tmp_path, "first_activity: STN_001", "first_activity: port_halifax"
-    )
+@pytest.mark.parametrize("port", ["port_halifax", "PORT_HALIFAX"])
+def test_port_anchor_does_not_warn(tmp_path, port):
+    """A port from the global registry, in any case, is a defined anchor."""
+    path = _write_case(tmp_path, "first_activity: STN_001", f"first_activity: {port}")
     assert _anchor_warnings(path) == []
 
 

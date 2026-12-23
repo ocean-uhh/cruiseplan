@@ -180,7 +180,7 @@ class CruiseInstance:
 
         An anchor may name a point, line or area in a catalog, an inline
         activity of the leg, or a port (the cruise's ``ports`` or
-        ``GLOBAL_PORTS``). An undefined anchor is a warning until
+        ``GLOBAL_PORTS``; port names match in any case, as port lookup does). An undefined anchor is a warning until
         :data:`UNDEFINED_ANCHOR_ERROR_IN`, then an error.
 
         Parameters
@@ -200,7 +200,8 @@ class CruiseInstance:
                 self._anchor_exists_in_catalog(ref)
                 or ref in inline_names
                 or ref in self.port_registry
-                or ref in GLOBAL_PORTS
+                or ref.lower() in self.port_registry
+                or ref.lower() in GLOBAL_PORTS
             ):
                 continue
             warnings.warn(
