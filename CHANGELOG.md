@@ -20,6 +20,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The longest functions are split into smaller ones (master NetCDF, delays, KML catalog, LaTeX tables, `schedule`, YAML writer, port lookup, maps); outputs unchanged (#TBD).
 - Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
 - The cruiseplan version in outputs and `cruiseplan --version` comes from the installed package metadata.
+- Maps accept a regional ETOPO or GEBCO subset (the file size is checked only when downloading) and label depths positive in m (#TBD).
 
 ### Deprecated
 
