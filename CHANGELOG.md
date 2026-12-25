@@ -31,8 +31,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A leg whose `first_activity` or `last_activity` names no point, line, area, inline activity or port is reported with a warning; it becomes an error in 0.9.0 (#TBD).
-- EEZ maps read the Marine Regions polygon file under its own name (`eez_v12.gpkg`) or from `CRUISEPLAN_EEZ_FILE`, and say so when the boundary-lines file is given instead (#TBD).
-- `pangaeapy` 1.2.0 needs `urllib3>=2.7` without declaring it; cruiseplan now requires it (#TBD).
+- EEZ maps read the Marine Regions polygon file under its own name (`eez_v12.gpkg`) or from `CRUISEPLAN_EEZ_FILE`, and say so when the boundary-lines file is given instead (#191).
+- `pangaeapy` 1.2.0 needs `urllib3>=2.7` without declaring it; cruiseplan now requires it (#191).
 - `cruiseplan pangaea` labels datasets with their campaign again with pangaeapy 1.1.1 and later; re-run it to replace saved files with title labels (#TBD).
 
 ### Removed

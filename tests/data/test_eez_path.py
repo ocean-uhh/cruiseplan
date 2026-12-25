@@ -52,7 +52,7 @@ def test_boundary_lines_are_refused(cache_dir):
     with pytest.raises(
         FileNotFoundError, match="boundary lines, not the zone polygons"
     ):
-        eez.eez_path()
+        eez.load_eez_data(bbox=(-25, 60, -5, 70))
 
 
 def test_environment_variable_wins(cache_dir, tmp_path_factory, monkeypatch):
@@ -83,10 +83,9 @@ def test_other_polygons_are_refused(cache_dir):
         crs="EPSG:4326",
     ).to_file(cache_dir / "eez_v12.gpkg", driver="GPKG")
     with pytest.raises(FileNotFoundError, match="lacks the EEZ fields"):
-        eez.eez_path()
+        eez.load_eez_data()
 
 
-def test_unreadable_file_is_refused(cache_dir):
-    (cache_dir / "eez_v12.gpkg").write_text("not a geopackage")
-    with pytest.raises(FileNotFoundError, match="cannot be read"):
-        eez.eez_path()
+def test_download_check_refuses_boundary_lines(tmp_path):
+    _write_lines(tmp_path / "eez_v12.gpkg")
+    assert not eez._validate_eez_schema(tmp_path / "eez_v12.gpkg")

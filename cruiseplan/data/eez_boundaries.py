@@ -69,30 +69,26 @@ _MANUAL_INSTALL = (
 )
 
 
-def _check_eez_fields(gpkg_path: Path) -> list[str]:
+def _check_eez_fields(zones: gpd.GeoDataFrame, gpkg_path: Path) -> list[str]:
     """
-    Return the problems with a GeoPackage as an EEZ polygon file.
-
-    Only the first row is read, so the check is quick on the 165 MB global file.
+    Return the problems with zones read from a GeoPackage as EEZ polygons.
 
     Parameters
     ----------
+    zones : geopandas.GeoDataFrame
+        Rows read from the file (any number, also none).
     gpkg_path : Path
-        GeoPackage to check.
+        The file they came from, named in the messages.
 
     Returns
     -------
     list[str]
-        One message per problem; empty when the file has the EEZ polygon fields.
+        One message per problem; empty when the EEZ polygon fields are present.
     """
-    try:
-        first_row = gpd.read_file(gpkg_path, rows=1)
-    except Exception as exc:  # noqa: BLE001 - any read failure is reported as a problem
-        return [f"{gpkg_path} cannot be read as a GeoPackage: {exc}"]
-    missing = [field for field in EXPECTED_EEZ_FIELDS if field not in first_row.columns]
+    missing = [field for field in EXPECTED_EEZ_FIELDS if field not in zones.columns]
     if not missing:
         return []
-    if first_row.geom_type.isin(["LineString", "MultiLineString"]).any():
+    if zones.geom_type.isin(["LineString", "MultiLineString"]).any():
         return [
             f"{gpkg_path} holds the EEZ boundary lines, not the zone polygons; "
             "use eez_v12.gpkg from the same Marine Regions zip"
@@ -105,37 +101,30 @@ def eez_path() -> Path | None:
     Return the EEZ polygon file to use, or None when none is installed.
 
     The file named by ``CRUISEPLAN_EEZ_FILE`` comes first, then ``eez_v12.gpkg``
-    and the older ``eez_boundaries.gpkg`` in ``~/.cruiseplan/eez_data/``.
+    and the older ``eez_boundaries.gpkg`` in ``~/.cruiseplan/eez_data/``. Its
+    fields are checked when it is read (:func:`load_eez_data`).
 
     Returns
     -------
     Path or None
-        Path of an EEZ polygon GeoPackage; None when the variable is unset and the
-        cache holds neither file.
+        Path of the first of these files that exists; None when the variable is
+        unset and the cache holds neither file.
 
     Raises
     ------
     FileNotFoundError
-        If ``CRUISEPLAN_EEZ_FILE`` names a file that does not exist, or the file
-        found is not an EEZ polygon GeoPackage (for example the boundary lines).
+        If ``CRUISEPLAN_EEZ_FILE`` names a file that does not exist.
     """
     env_value = os.environ.get(EEZ_FILE_ENV)
     if env_value:
-        candidates = [Path(env_value).expanduser()]
-        if not candidates[0].is_file():
+        env_path = Path(env_value).expanduser()
+        if not env_path.is_file():
             raise FileNotFoundError(f"{EEZ_FILE_ENV}={env_value}: no such file")
-    else:
-        candidates = [
-            EEZ_CACHE_DIR / name
-            for name in (EEZ_FILENAME, EEZ_OLD_FILENAME)
-            if (EEZ_CACHE_DIR / name).is_file()
-        ]
-    if not candidates:
-        return None
-    problems = _check_eez_fields(candidates[0])
-    if problems:
-        raise FileNotFoundError(problems[0] + "\n" + _MANUAL_INSTALL)
-    return candidates[0]
+        return env_path
+    for name in (EEZ_FILENAME, EEZ_OLD_FILENAME):
+        if (EEZ_CACHE_DIR / name).is_file():
+            return EEZ_CACHE_DIR / name
+    return None
 
 
 def ensure_eez_data() -> Path:
@@ -153,8 +142,7 @@ def ensure_eez_data() -> Path:
     Raises
     ------
     FileNotFoundError
-        If download fails, the extracted file is not found, or the file found is
-        not an EEZ polygon GeoPackage.
+        If download fails or the extracted file is not found.
     """
     found_path = eez_path()
     if found_path is not None:
@@ -301,17 +289,11 @@ def _validate_eez_schema(gpkg_path: Path) -> bool:
         True if the GeoPackage contains valid EEZ data with expected schema
     """
     try:
-        import geopandas as gpd
-
-        # Try to read the GeoPackage
         gdf = gpd.read_file(gpkg_path)
 
-        # Check if it has the expected EEZ fields
-        missing_fields = [
-            field for field in EXPECTED_EEZ_FIELDS if field not in gdf.columns
-        ]
-        if missing_fields:
-            logger.warning(f"GeoPackage missing expected EEZ fields: {missing_fields}")
+        problems = _check_eez_fields(gdf, gpkg_path)
+        if problems:
+            logger.warning(problems[0])
             return False
 
         # Check if it has geometry data
@@ -354,6 +336,11 @@ def load_eez_data(
     geopandas.GeoDataFrame
         EEZ boundaries with country information and geometry.
 
+    Raises
+    ------
+    FileNotFoundError
+        If the file lacks the EEZ polygon fields (for example the boundary lines).
+
     Notes
     -----
     Uses GeoPandas spatial windowing (bbox parameter to read_file) for efficient
@@ -375,6 +362,10 @@ def load_eez_data(
         logger.debug("Loading full global EEZ dataset")
         eez_gdf = gpd.read_file(eez_file)
         logger.debug(f"Loaded {len(eez_gdf)} EEZ zones globally")
+
+    problems = _check_eez_fields(eez_gdf, eez_file)
+    if problems:
+        raise FileNotFoundError(problems[0] + "\n" + _MANUAL_INSTALL)
 
     return eez_gdf
 
