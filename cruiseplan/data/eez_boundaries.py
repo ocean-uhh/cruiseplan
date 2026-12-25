@@ -19,6 +19,7 @@ at https://www.marineregions.org/. https://doi.org/10.14284/632
 
 import contextlib
 import logging
+import os
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,15 +50,89 @@ EEZ_CITATION = (
 # Expected fields in EEZ GeoPackage for validation
 EXPECTED_EEZ_FIELDS = ["SOVEREIGN1", "GEONAME", "AREA_KM2", "geometry"]
 EEZ_CACHE_DIR = Path.home() / ".cruiseplan" / "eez_data"
-EEZ_FILENAME = "eez_boundaries.gpkg"
+#: Marine Regions' own name for the zone polygons; new downloads are saved under it.
+EEZ_FILENAME = "eez_v12.gpkg"
+#: Name used by cruiseplan before 0.7.0; a file already cached under it is still read.
+EEZ_OLD_FILENAME = "eez_boundaries.gpkg"
+#: Environment variable naming an EEZ polygon file to use instead of the cache.
+EEZ_FILE_ENV = "CRUISEPLAN_EEZ_FILE"
+
+_MANUAL_INSTALL = (
+    "To install manually:\n"
+    "  1. Go to https://www.marineregions.org/eez.php\n"
+    "  2. Under 'World EEZ v12', click [GeoPackage], fill in the form, "
+    "and download.\n"
+    "  3. From the zip, copy eez_v12.gpkg (the zone polygons, not "
+    "eez_boundaries_v12.gpkg, which holds the boundary lines) to:\n"
+    f"     {EEZ_CACHE_DIR / EEZ_FILENAME}\n"
+    f"  or set {EEZ_FILE_ENV} to the path of eez_v12.gpkg wherever it is kept."
+)
+
+
+def _check_eez_fields(zones: gpd.GeoDataFrame, gpkg_path: Path) -> list[str]:
+    """
+    Return the problems with zones read from a GeoPackage as EEZ polygons.
+
+    Parameters
+    ----------
+    zones : geopandas.GeoDataFrame
+        Rows read from the file (any number, also none).
+    gpkg_path : Path
+        The file they came from, named in the messages.
+
+    Returns
+    -------
+    list[str]
+        One message per problem; empty when the EEZ polygon fields are present.
+    """
+    missing = [field for field in EXPECTED_EEZ_FIELDS if field not in zones.columns]
+    if not missing:
+        return []
+    if zones.geom_type.isin(["LineString", "MultiLineString"]).any():
+        return [
+            f"{gpkg_path} holds the EEZ boundary lines, not the zone polygons; "
+            "use eez_v12.gpkg from the same Marine Regions zip"
+        ]
+    return [f"{gpkg_path} lacks the EEZ fields {missing}"]
+
+
+def eez_path() -> Path | None:
+    """
+    Return the EEZ polygon file to use, or None when none is installed.
+
+    The file named by ``CRUISEPLAN_EEZ_FILE`` comes first, then ``eez_v12.gpkg``
+    and the older ``eez_boundaries.gpkg`` in ``~/.cruiseplan/eez_data/``. Its
+    fields are checked when it is read (:func:`load_eez_data`).
+
+    Returns
+    -------
+    Path or None
+        Path of the first of these files that exists; None when the variable is
+        unset and the cache holds neither file.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``CRUISEPLAN_EEZ_FILE`` names a file that does not exist.
+    """
+    env_value = os.environ.get(EEZ_FILE_ENV)
+    if env_value:
+        env_path = Path(env_value).expanduser()
+        if not env_path.is_file():
+            raise FileNotFoundError(f"{EEZ_FILE_ENV}={env_value}: no such file")
+        return env_path
+    for name in (EEZ_FILENAME, EEZ_OLD_FILENAME):
+        if (EEZ_CACHE_DIR / name).is_file():
+            return EEZ_CACHE_DIR / name
+    return None
 
 
 def ensure_eez_data() -> Path:
     """
     Ensure EEZ boundary data is available locally.
 
-    Downloads and caches Marine Regions EEZ v12 dataset if not already present.
-    Creates cache directory structure as needed.
+    Uses the file from :func:`eez_path` when there is one; otherwise downloads
+    the Marine Regions EEZ v12 dataset into ``~/.cruiseplan/eez_data/``.
 
     Returns
     -------
@@ -67,15 +142,15 @@ def ensure_eez_data() -> Path:
     Raises
     ------
     FileNotFoundError
-        If download fails or extracted file is not found.
+        If download fails or the extracted file is not found.
     """
-    # Create cache directory
+    found_path = eez_path()
+    if found_path is not None:
+        logger.debug(f"EEZ data found at: {found_path}")
+        return found_path
+
     EEZ_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     eez_file_path = EEZ_CACHE_DIR / EEZ_FILENAME
-
-    if eez_file_path.exists():
-        logger.debug(f"EEZ data found at: {eez_file_path}")
-        return eez_file_path
 
     logger.info("Downloading EEZ boundary data from Marine Regions...")
     zip_path = EEZ_CACHE_DIR / "eez_data.zip"
@@ -105,15 +180,7 @@ def ensure_eez_data() -> Path:
             raise FileNotFoundError(
                 "Automated EEZ data download failed. "
                 "Marine Regions requires accepting a terms-of-service form in a browser.\n"
-                "To install manually:\n"
-                "  1. Go to https://www.marineregions.org/eez.php\n"
-                "  2. Under 'World EEZ v12', click [GeoPackage], fill in the form, "
-                "and download.\n"
-                "  3. Extract the .gpkg file from the zip and copy it to:\n"
-                f"     {EEZ_CACHE_DIR / EEZ_FILENAME}\n"
-                "Alternatively, if you downloaded the Shapefile version:\n"
-                '  python -c "import geopandas as gpd; '
-                f"gpd.read_file('eez_v12.shp').to_file('{EEZ_CACHE_DIR / EEZ_FILENAME}', driver='GPKG')\""
+                + _MANUAL_INSTALL
             )
         logger.info(f"Downloaded EEZ data to: {zip_path}")
 
@@ -122,9 +189,7 @@ def ensure_eez_data() -> Path:
             raise FileNotFoundError(
                 "Downloaded EEZ data does not contain valid EEZ boundaries "
                 "with expected schema (SOVEREIGN1, GEONAME, AREA_KM2).\n"
-                f"If you downloaded manually, ensure the file is the Marine Regions "
-                f"World EEZ v12 GeoPackage placed at:\n"
-                f"  {EEZ_CACHE_DIR / EEZ_FILENAME}"
+                + _MANUAL_INSTALL
             )
 
         # Clean up zip file
@@ -224,17 +289,11 @@ def _validate_eez_schema(gpkg_path: Path) -> bool:
         True if the GeoPackage contains valid EEZ data with expected schema
     """
     try:
-        import geopandas as gpd
-
-        # Try to read the GeoPackage
         gdf = gpd.read_file(gpkg_path)
 
-        # Check if it has the expected EEZ fields
-        missing_fields = [
-            field for field in EXPECTED_EEZ_FIELDS if field not in gdf.columns
-        ]
-        if missing_fields:
-            logger.warning(f"GeoPackage missing expected EEZ fields: {missing_fields}")
+        problems = _check_eez_fields(gdf, gpkg_path)
+        if problems:
+            logger.warning(problems[0])
             return False
 
         # Check if it has geometry data
@@ -277,6 +336,11 @@ def load_eez_data(
     geopandas.GeoDataFrame
         EEZ boundaries with country information and geometry.
 
+    Raises
+    ------
+    FileNotFoundError
+        If the file lacks the EEZ polygon fields (for example the boundary lines).
+
     Notes
     -----
     Uses GeoPandas spatial windowing (bbox parameter to read_file) for efficient
@@ -298,6 +362,10 @@ def load_eez_data(
         logger.debug("Loading full global EEZ dataset")
         eez_gdf = gpd.read_file(eez_file)
         logger.debug(f"Loaded {len(eez_gdf)} EEZ zones globally")
+
+    problems = _check_eez_fields(eez_gdf, eez_file)
+    if problems:
+        raise FileNotFoundError(problems[0] + "\n" + _MANUAL_INSTALL)
 
     return eez_gdf
 
