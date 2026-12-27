@@ -324,8 +324,8 @@ ruff check . && ruff format --check .                      # CI lint job
 ```
 
 Coverage reporting is on by default (`addopts` in `pyproject.toml`). CI runs
-the tests on Ubuntu with Python 3.11, 3.12 and 3.13, plus macOS and Windows
-with Python 3.11.
+the tests on Ubuntu with Python 3.11, 3.12 and 3.13, plus Windows with
+Python 3.11. macOS (Python 3.11) runs weekly and by hand before a release (`tests_macos.yml`).
 
 Test fixtures (realistic YAML configs) live in `tests/fixtures/`.
 
