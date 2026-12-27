@@ -223,6 +223,12 @@ enrichment runs once and the enriched YAML is passed directly to the scheduler.
 - ``--no-legend``: Omit legend
 - ``--eez``: Overlay EEZ boundaries (visualization only; data downloaded on first use)
 
+``--eez`` reads the Marine Regions World EEZ v12 polygons: ``eez_v12.gpkg`` in
+``~/.cruiseplan/eez_data/``, or the file named by the ``CRUISEPLAN_EEZ_FILE``
+environment variable. ``eez_boundaries_v12.gpkg`` from the same zip holds the boundary
+lines and is refused. If the automatic download fails (Marine Regions asks for a form
+in a browser), the error message gives the manual steps.
+
 **Examples:**
 
 .. code-block:: bash
