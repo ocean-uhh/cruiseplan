@@ -21,6 +21,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Imports between cruiseplan modules are made at the top of each module, and CI checks the import layers with `lint-imports`.
 - The cruiseplan version in outputs and `cruiseplan --version` comes from the installed package metadata.
 - Maps accept a regional ETOPO or GEBCO subset (the file size is checked only when downloading) and label depths positive in m (#TBD).
+- PNG maps use their own style file (`output/map.mplstyle`: fonts, 150 dpi) and are 6 in wide and no taller (#TBD).
+- PNG map colours span the depths on the map, in 5–10 bands at full opacity; `max_depth` still sets the scale (#TBD).
 
 ### Deprecated
 

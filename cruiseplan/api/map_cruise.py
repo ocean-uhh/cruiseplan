@@ -89,7 +89,7 @@ def map(
         Enable verbose logging (default: False)
     max_depth : int, optional
         Maximum water depth (m) for the bathymetry colour scale on PNG maps. If
-        None, the full -8000 to +200 m range is used.
+        None, the deepest point on the map is used.
     include_eez : bool
         Overlay EEZ boundaries (visualization only; data downloaded on first use). Default is False.
 

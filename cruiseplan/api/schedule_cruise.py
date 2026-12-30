@@ -102,7 +102,7 @@ def schedule(
         Maximum water depth (m) for the bathymetry colour scale on PNG maps. When
         provided, clips the deep end so shallow-water structure uses the full colour
         range. Example: ``max_depth=1000`` spans -1000 to +200 m. Default is None
-        (full -8000 to +200 m range).
+        (the deepest point on the map).
     include_eez : bool
         Overlay EEZ boundaries on PNG maps (visualization only; data downloaded on
         first use). Default is False.

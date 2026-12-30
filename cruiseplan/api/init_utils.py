@@ -272,7 +272,7 @@ def generate_png_format(
         Filename suffix inserted before ``.png`` (default: ``"map"``).
     max_depth : int, optional
         Maximum water depth (m) for the bathymetry colour scale. If None,
-        the full -8000 to +200 m range is used.
+        the deepest point on the map is used.
     include_eez : bool
         If True, EEZ boundaries from Marine Regions v12 are overlaid
         (visualization only; data downloaded and cached on first use).
