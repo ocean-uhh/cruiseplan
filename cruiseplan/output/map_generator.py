@@ -18,17 +18,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import folium
+import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.ticker import FuncFormatter
+from scipy.ndimage import gaussian_filter
 
 from cruiseplan.data.bathymetry import get_bathymetry_manager
 from cruiseplan.data.eez_boundaries import load_eez_data
 from cruiseplan.timeline.record import ActivityRecord, Timeline
 from cruiseplan.utils.plot_config import (
     create_bathymetry_colormap,
-    get_colormap,
     get_plot_style,
 )
 
@@ -41,6 +42,14 @@ if TYPE_CHECKING:
     MapDataSource = CruiseInstance | Timeline | dict[str, Any]
 
 logger = logging.getLogger(__name__)
+
+#: Style file of the PNG maps (fonts, line widths, 150 dpi).
+MAP_STYLE_PATH = Path(__file__).with_name("map.mplstyle")
+#: Width and greatest height of a PNG map, inches (two-thirds of a page).
+MAP_SIZE_INCHES = 6.0
+#: Font sizes (points) a style file can't set: contour labels and station names.
+CONTOUR_LABEL_FONTSIZE = 8
+STATION_LABEL_FONTSIZE = 6
 
 
 # ============================================================================
@@ -265,9 +274,9 @@ def extract_areas_from_cruise(cruise: "CruiseInstance") -> list[dict[str, Any]]:
 
 def calculate_optimal_figsize(
     display_bounds: tuple[float, float, float, float],
-    base_width: float = 12.0,  # inches
-    max_height: float = 10.0,  # inches
-    min_height: float = 4.0,  # inches
+    base_width: float = MAP_SIZE_INCHES,
+    max_height: float = MAP_SIZE_INCHES,
+    min_height: float = 2.0,
 ) -> tuple[float, float]:
     """
     Calculate figure size that matches geographic aspect ratio.
@@ -278,36 +287,37 @@ def calculate_optimal_figsize(
     Parameters
     ----------
     display_bounds : tuple
-        (min_lon, max_lon, min_lat, max_lat) in degrees
+        (longitude_min, longitude_max, latitude_min, latitude_max) in degrees
     base_width : float, optional
-        Preferred figure width in inches (default 12.0)
+        Figure width in inches (default :data:`MAP_SIZE_INCHES`, 6 in).
     max_height : float, optional
-        Maximum figure height in inches (default 10.0)
+        Maximum figure height in inches (default 6); a taller map gets a
+        narrower figure.
     min_height : float, optional
-        Minimum figure height in inches (default 4.0)
+        Minimum figure height in inches (default 2.0); the width is kept.
 
     Returns
     -------
     tuple
         (width, height) in inches optimized for geographic extent
     """
-    min_lon, max_lon, min_lat, max_lat = display_bounds
+    longitude_min, longitude_max, latitude_min, latitude_max = display_bounds
 
     # Calculate geographic ranges
-    lat_range = max_lat - min_lat
-    lon_range = max_lon - min_lon
+    latitude_range = latitude_max - latitude_min
+    longitude_range = longitude_max - longitude_min
 
-    if lat_range <= 0 or lon_range <= 0:
+    if latitude_range <= 0 or longitude_range <= 0:
         return (base_width, base_width * 0.75)  # Default 4:3 ratio
 
     # Adjust longitude range for latitude compression at mid-latitude
-    mid_lat = (min_lat + max_lat) / 2
-    mid_lat = max(-85.0, min(85.0, mid_lat))  # Clamp to avoid polar issues
-    cos_lat = math.cos(math.radians(abs(mid_lat)))
-    effective_lon_range = lon_range * cos_lat
+    latitude_mid = (latitude_min + latitude_max) / 2
+    latitude_mid = max(-85.0, min(85.0, latitude_mid))  # Clamp to avoid polar issues
+    cos_latitude = math.cos(math.radians(abs(latitude_mid)))
+    effective_longitude_range = longitude_range * cos_latitude
 
     # Calculate geographic aspect ratio (width / height)
-    geo_aspect = effective_lon_range / lat_range
+    geo_aspect = effective_longitude_range / latitude_range
     geo_aspect = max(0.1, min(geo_aspect, 10.0))  # Reasonable bounds
 
     # Calculate figure dimensions
@@ -320,7 +330,6 @@ def calculate_optimal_figsize(
         width = height * geo_aspect
     elif height < min_height:
         height = min_height
-        width = height * geo_aspect
 
     logger.debug(
         f"Geographic aspect ratio: {geo_aspect:.2f}, Figure size: {width:.1f}x{height:.1f}"
@@ -532,6 +541,47 @@ def _element_bounds(
     return bounds
 
 
+def depth_levels(max_depth: float) -> list[float]:
+    """
+    Return filled-contour levels (elevation, m) from -max_depth to +200 m.
+
+    The step is a round number (1, 2, 2.5 or 5 times a power of ten) giving
+    5 to 10 bands of water; the deepest level is -max_depth rounded down to
+    the step. Two levels, 0 and +200 m, close the water bands and show land.
+
+    Parameters
+    ----------
+    max_depth : float
+        Deepest water depth to colour, in m, positive down.
+
+    Returns
+    -------
+    list[float]
+        Contour levels in m of elevation, increasing, 0 and 200 last.
+    """
+    raw_step = max_depth / 10.0
+    magnitude = 10 ** math.floor(math.log10(raw_step))
+    step = next(f * magnitude for f in (1, 2, 2.5, 5, 10) if raw_step <= f * magnitude)
+    bands = math.ceil(max_depth / step - 1e-9)
+    return [-(bands - i) * step for i in range(bands)] + [0, 200]
+
+
+def _deepest_in_view(
+    longitudes: np.ndarray,
+    latitudes: np.ndarray,
+    elevation: np.ndarray,
+    view_bounds: tuple[float, float, float, float] | None,
+) -> float:
+    """Return the deepest water depth (m, positive down) inside *view_bounds*, at least 10 m; masked and NaN cells are skipped."""
+    elevation = np.ma.masked_invalid(elevation)
+    in_view = np.ones(elevation.shape, dtype=bool)
+    if view_bounds is not None:
+        longitude_min, longitude_max, latitude_min, latitude_max = view_bounds
+        in_view = (longitudes >= longitude_min) & (longitudes <= longitude_max)
+        in_view &= (latitudes >= latitude_min) & (latitudes <= latitude_max)
+    return max(10.0, -float(elevation[in_view].min()))
+
+
 def plot_bathymetry(
     ax: Axes,
     bathy_min_lon: float,
@@ -543,6 +593,8 @@ def plot_bathymetry(
     bathy_dir: str = "data/bathymetry",
     custom_contours: list | None = None,
     max_depth: int | None = None,
+    view_bounds: tuple[float, float, float, float] | None = None,
+    contour_smoothing_cells: float = 0,
 ) -> bool:
     """
     Plot bathymetry contours on a matplotlib axis.
@@ -564,8 +616,17 @@ def plot_bathymetry(
     custom_contours : list, optional
         Extra depth contours (m, positive down) drawn over the bathymetry.
     max_depth : int, optional
-        Maximum water depth (m) for the colour scale. When provided, the colour
-        scale spans -max_depth to +200 m instead of the default -8000 to +200 m.
+        Maximum water depth (m) for the colour scale, which then spans
+        -max_depth to +200 m. When None, the deepest point inside
+        *view_bounds* is used.
+    view_bounds : tuple of float, optional
+        (longitude_min, longitude_max, latitude_min, latitude_max) of the map shown, in degrees; the
+        depth range for the colour scale is taken inside it. None uses the
+        whole grid.
+    contour_smoothing_cells : float, optional
+        Width (standard deviation, in grid cells) of the Gaussian smoothing
+        applied to the grid for the line contours only; 0 (default) draws them
+        from the grid as read.
 
     Returns
     -------
@@ -593,65 +654,27 @@ def plot_bathymetry(
             )
             return False
 
-        lons_grid, lats_grid, depths_grid = bathy_data
+        longitude_grid, latitude_grid, elevation_grid = bathy_data
 
-        # Use same colormap as station picker; build a clipped one if max_depth set
-        if max_depth is not None:
-            cmap = create_bathymetry_colormap(max_depth=max_depth)
-        else:
-            cmap = get_colormap("bathymetry")
-
-        # Filled contour levels
-        if max_depth is not None:
-            if max_depth <= 0:
-                raise ValueError(
-                    f"max_depth must be a positive integer, got {max_depth}"
-                )
-            # Generate ~5 evenly spaced levels rounded to a "nice" step size
-            raw_step = max_depth / 5.0
-            magnitude = 10 ** math.floor(math.log10(raw_step))
-            for factor in (1, 2, 5, 10):
-                if raw_step <= factor * magnitude:
-                    step = factor * magnitude
-                    break
-            else:
-                step = magnitude * 10
-            filled_levels = [
-                -max_depth + i * step for i in range(int(max_depth / step))
-            ] + [0, 200]
-        else:
-            filled_levels = [
-                -6000,
-                -5000,
-                -4000,
-                -3000,
-                -2000,
-                -1500,
-                -1000,
-                -750,
-                -500,
-                -200,
-                -100,
-                -50,
-                0,
-                200,
-            ]
-
-        # norm must match the colormap's internal depth-to-0-1 normalization so
-        # contourf assigns colours by depth value rather than by level index.
-        import matplotlib.colors as mcolors
-
-        depth_min_for_norm = -max_depth if max_depth is not None else -8000
-        norm = mcolors.Normalize(vmin=depth_min_for_norm, vmax=200)
+        if max_depth is None:
+            max_depth = _deepest_in_view(
+                longitude_grid, latitude_grid, elevation_grid, view_bounds
+            )
+        elif max_depth <= 0:
+            raise ValueError(f"max_depth must be a positive integer, got {max_depth}")
+        filled_levels = depth_levels(max_depth)
+        # The colour scale spans the deepest level to +200 m, so the colours
+        # follow the depths on this map.
+        cmap = create_bathymetry_colormap(max_depth=-filled_levels[0])
+        norm = mcolors.Normalize(vmin=filled_levels[0], vmax=200)
 
         cs_filled = ax.contourf(
-            lons_grid,
-            lats_grid,
-            depths_grid,
+            longitude_grid,
+            latitude_grid,
+            elevation_grid,
             levels=filled_levels,
             cmap=cmap,
             norm=norm,
-            alpha=0.7,
             extend="both",
         )
 
@@ -665,11 +688,15 @@ def plot_bathymetry(
                 )  # Sort in ascending order (most negative first)
                 logger.info(f"Adding custom bathymetry line contours: {line_levels}")
 
-                # Add line contours on top
+                line_grid = (
+                    gaussian_filter(elevation_grid, contour_smoothing_cells)
+                    if contour_smoothing_cells > 0
+                    else elevation_grid
+                )
                 cs_lines = ax.contour(
-                    lons_grid,
-                    lats_grid,
-                    depths_grid,
+                    longitude_grid,
+                    latitude_grid,
+                    line_grid,
                     levels=line_levels,
                     colors="black",
                     linewidths=0.8,
@@ -677,7 +704,12 @@ def plot_bathymetry(
                     alpha=0.9,
                 )
                 # Add labels to the line contours
-                ax.clabel(cs_lines, inline=True, fontsize=8, fmt=_format_depth)
+                ax.clabel(
+                    cs_lines,
+                    inline=True,
+                    fontsize=CONTOUR_LABEL_FONTSIZE,
+                    fmt=_format_depth,
+                )
 
             except (ValueError, TypeError) as e:
                 logger.warning(
@@ -730,19 +762,15 @@ def plot_cruise_elements(
     )
 
     # Set labels and title
-    ax.set_xlabel("Longitude (°)", fontsize=12)
-    ax.set_ylabel("Latitude (°)", fontsize=12)
+    ax.set_xlabel("Longitude (°)")
+    ax.set_ylabel("Latitude (°)")
     if not no_title:
-        ax.set_title(
-            map_data.get("title", "Cruise Plan Map"), fontsize=14, fontweight="bold"
-        )
+        ax.set_title(map_data.get("title", "Cruise Plan Map"), fontweight="bold")
 
     # Add grid and legend
     ax.grid(True, alpha=0.3, zorder=0)
     if legend_labels_added and not no_legend:
-        ax.legend(
-            loc="upper right", fontsize=8, frameon=True, fancybox=True, shadow=True
-        )
+        ax.legend(loc="upper right", frameon=True, fancybox=True, shadow=True)
 
     logger.info(
         f"Map displayed with {len(map_data.get('points', []))} points, {len(map_data.get('lines', []))} lines, {len(map_data.get('areas', []))} areas"
@@ -928,7 +956,7 @@ def _plot_points(
                 (lon, lat),
                 xytext=(3, 3),
                 textcoords="offset points",
-                fontsize=6,
+                fontsize=STATION_LABEL_FONTSIZE,
                 color="black",
                 weight="bold",
                 zorder=20,
@@ -969,6 +997,7 @@ def generate_map(
     no_legend: bool = False,
     max_depth: int | None = None,
     include_eez: bool = False,
+    contour_smoothing_cells: float = 0,
 ) -> Path | None:
     """
     Generate a static PNG map from either cruise config or timeline data.
@@ -996,10 +1025,10 @@ def generate_map(
         Explicit depth contour levels (m). If None, contours are derived from
         *bathy_stride* automatically. Default is None.
     lat_bounds : list, optional
-        ``[min_lat, max_lat]`` in decimal degrees. If None, bounds are calculated
+        ``[latitude_min, latitude_max]`` in decimal degrees. If None, bounds are calculated
         from the cruise track with automatic padding. Default is None.
     lon_bounds : list, optional
-        ``[min_lon, max_lon]`` in decimal degrees. If None, bounds are calculated
+        ``[longitude_min, longitude_max]`` in decimal degrees. If None, bounds are calculated
         from the cruise track with automatic padding. Default is None.
     show_plot : bool, optional
         Whether to display the plot inline (useful for notebooks). Default is False.
@@ -1017,10 +1046,13 @@ def generate_map(
         Maximum water depth (m) for the bathymetry colour scale. When provided,
         clips the deep end so shallow-water structure uses the full colour range.
         Example: ``max_depth=1000`` spans -1000 to +200 m. Default is None
-        (full -8000 to +200 m range).
+        (the deepest point on the map).
     include_eez : bool, optional
         If True, EEZ boundaries from Marine Regions v12 are overlaid
         (visualization only; data downloaded and cached on first use). Default is False.
+    contour_smoothing_cells : float, optional
+        Gaussian smoothing (standard deviation, grid cells) of the grid for the
+        *bathy_contours* lines; the filled colours are not smoothed. Default 0, no smoothing.
 
     Returns
     -------
@@ -1041,15 +1073,17 @@ def generate_map(
     bounds = _data_bounds(map_data, lat_bounds, lon_bounds)
     if bounds is None:
         return None
-    min_lat, max_lat, min_lon, max_lon = bounds
+    latitude_min, latitude_max, longitude_min, longitude_max = bounds
     # Only add automatic padding if using auto-calculated bounds
     if not (lat_bounds and lon_bounds):
-        min_lat, max_lat, min_lon, max_lon = _padded_bounds(*bounds)
+        latitude_min, latitude_max, longitude_min, longitude_max = _padded_bounds(
+            *bounds
+        )
 
-    display_bounds = (min_lon, max_lon, min_lat, max_lat)
+    display_bounds = (longitude_min, longitude_max, latitude_min, latitude_max)
 
     logger.info(
-        f"Display bounds: {min_lat:.1f}°-{max_lat:.1f}°N, {min_lon:.1f}°-{max_lon:.1f}°E"
+        f"Display bounds: {latitude_min:.1f}°-{latitude_max:.1f}°N, {longitude_min:.1f}°-{longitude_max:.1f}°E"
     )
 
     # Calculate optimal figure size to match geographic extent
@@ -1062,34 +1096,35 @@ def generate_map(
             f"Using dynamic figure size: {figsize[0]:.1f}x{figsize[1]:.1f} inches"
         )
 
-    _draw_map(
-        map_data,
-        display_bounds,
-        figsize,
-        bathy_source=bathy_source,
-        bathy_stride=bathy_stride,
-        bathy_dir=bathy_dir,
-        bathy_contours=bathy_contours,
-        max_depth=max_depth,
-        include_eez=include_eez,
-        no_title=no_title,
-        no_labels=no_labels,
-        no_legend=no_legend,
-    )
-
-    # Show or save
-    if show_plot:
-        plt.show()
-    else:
-        plt.savefig(
-            output_path,
-            dpi=300,
-            bbox_inches="tight",
-            facecolor="white",
-            edgecolor="none",
+    with plt.style.context(str(MAP_STYLE_PATH)):
+        _draw_map(
+            map_data,
+            display_bounds,
+            figsize,
+            bathy_source=bathy_source,
+            bathy_stride=bathy_stride,
+            bathy_dir=bathy_dir,
+            bathy_contours=bathy_contours,
+            max_depth=max_depth,
+            contour_smoothing_cells=contour_smoothing_cells,
+            include_eez=include_eez,
+            no_title=no_title,
+            no_labels=no_labels,
+            no_legend=no_legend,
         )
-        plt.close()
-        logger.info(f"Map saved to {output_path.resolve()}")
+
+        # Show or save
+        if show_plot:
+            plt.show()
+        else:
+            plt.savefig(
+                output_path,
+                bbox_inches="tight",
+                facecolor="white",
+                edgecolor="none",
+            )
+            plt.close()
+            logger.info(f"Map saved to {output_path.resolve()}")
 
     return output_path.resolve()
 
@@ -1194,6 +1229,7 @@ def _draw_map(
     bathy_dir: str,
     bathy_contours: list | None,
     max_depth: float | None,
+    contour_smoothing_cells: float,
     include_eez: bool,
     no_title: bool,
     no_labels: bool,
@@ -1201,15 +1237,15 @@ def _draw_map(
 ) -> None:
     """Draw the map on a new current figure: bathymetry, EEZ, cruise elements, colorbar."""
     # Calculate bathymetry bounds with additional padding for coverage
-    min_lon, max_lon, min_lat, max_lat = display_bounds
+    longitude_min, longitude_max, latitude_min, latitude_max = display_bounds
     bathy_padding = (
         3.0  # Additional padding for bathymetry coverage beyond display area
     )
     bathy_limits = (
-        min_lon - bathy_padding,  # min_lon
-        max_lon + bathy_padding,  # max_lon
-        min_lat - bathy_padding,  # min_lat
-        max_lat + bathy_padding,  # max_lat
+        longitude_min - bathy_padding,  # longitude_min
+        longitude_max + bathy_padding,  # longitude_max
+        latitude_min - bathy_padding,  # latitude_min
+        latitude_max + bathy_padding,  # latitude_max
     )
 
     # Create figure and axis with optimized size
@@ -1224,6 +1260,8 @@ def _draw_map(
         bathy_dir,
         bathy_contours,
         max_depth=max_depth,
+        view_bounds=display_bounds,
+        contour_smoothing_cells=contour_smoothing_cells,
     )
 
     # Overlay EEZ boundaries if requested (drawn before cruise elements so tracks/labels sit on top)
@@ -1422,7 +1460,7 @@ def generate_map_from_timeline(
     max_depth : int, optional
         Maximum water depth (m) for the bathymetry colour scale. When provided,
         clips the deep end so shallow-water structure uses the full colour range.
-        Default is None (full -8000 to +200 m range).
+        Default is None (the deepest point on the map).
     include_eez : bool, optional
         If True, EEZ boundaries from Marine Regions v12 are overlaid
         (visualization only; data downloaded and cached on first use). Default is False.

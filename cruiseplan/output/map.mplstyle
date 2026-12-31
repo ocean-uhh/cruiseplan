@@ -1,0 +1,17 @@
+# Style of the PNG maps.
+font.family: sans-serif
+font.sans-serif: Helvetica Neue, Helvetica, Arial, Liberation Sans, DejaVu Sans
+font.size: 10
+axes.titlesize: 10
+axes.labelsize: 10
+xtick.labelsize: 10
+ytick.labelsize: 10
+legend.fontsize: 9
+axes.linewidth: 0.6
+lines.linewidth: 1
+grid.alpha: 0.5
+grid.color: 0.5
+grid.linestyle: :
+grid.linewidth: 0.6
+contour.linewidth: 0.8
+savefig.dpi: 150

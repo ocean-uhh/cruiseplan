@@ -94,56 +94,6 @@ class TestBathymetryColormapMaxDepth:
         assert cmap_default(0.5) != cmap_clipped(0.5)
 
 
-class TestMaxDepthLevelGeneration:
-    """Unit tests for the 'nice step' algorithm used with max_depth."""
-
-    @staticmethod
-    def _nice_levels(max_depth: int) -> list:
-        """Mirror of the level-generation logic in map_generator.plot_bathymetry."""
-        import math
-
-        raw_step = max_depth / 5.0
-        magnitude = 10 ** math.floor(math.log10(raw_step))
-        for factor in (1, 2, 5, 10):
-            if raw_step <= factor * magnitude:
-                step = factor * magnitude
-                break
-        else:
-            step = magnitude * 10
-        return [-max_depth + i * step for i in range(int(max_depth / step))] + [0, 200]
-
-    @pytest.mark.parametrize(
-        "max_depth, expected_step",
-        [
-            (100, 20),
-            (500, 100),
-            (1000, 200),
-            (60, 20),
-            (200, 50),
-        ],
-    )
-    def test_nice_step_values(self, max_depth, expected_step):
-        levels = self._nice_levels(max_depth)
-        # Step between first two water levels equals expected_step
-        assert levels[1] - levels[0] == expected_step
-
-    @pytest.mark.parametrize("max_depth", [50, 100, 500, 1000])
-    def test_levels_start_at_negative_max_depth(self, max_depth):
-        levels = self._nice_levels(max_depth)
-        assert levels[0] == -max_depth
-
-    @pytest.mark.parametrize("max_depth", [50, 100, 500, 1000])
-    def test_levels_end_with_zero_and_land(self, max_depth):
-        levels = self._nice_levels(max_depth)
-        assert levels[-2] == 0
-        assert levels[-1] == 200
-
-    @pytest.mark.parametrize("max_depth", [50, 100, 500, 1000])
-    def test_levels_are_monotonically_increasing(self, max_depth):
-        levels = self._nice_levels(max_depth)
-        assert all(levels[i] < levels[i + 1] for i in range(len(levels) - 1))
-
-
 class TestLegendConfig:
     """Test suite for legend configuration."""
 

@@ -182,11 +182,8 @@ class TestPlotBathymetry:
     """Test bathymetry plotting function."""
 
     @patch("cruiseplan.data.bathymetry.BathymetryManager")
-    @patch("cruiseplan.utils.plot_config.get_colormap")
     @patch("matplotlib.pyplot.colorbar")
-    def test_plot_bathymetry_success(
-        self, mock_colorbar, mock_get_colormap, mock_bathymetry_manager
-    ):
+    def test_plot_bathymetry_success(self, mock_colorbar, mock_bathymetry_manager):
         """Test successful bathymetry plotting."""
         # Mock matplotlib axis
         mock_ax = MagicMock()
@@ -196,10 +193,6 @@ class TestPlotBathymetry:
         mock_bathy_data = ([1, 2, 3], [4, 5, 6], [[-100, -200], [-300, -400]])
         mock_bathy_instance.get_grid_subset.return_value = mock_bathy_data
         mock_bathymetry_manager.return_value = mock_bathy_instance
-
-        # Mock colormap
-        mock_cmap = MagicMock()
-        mock_get_colormap.return_value = mock_cmap
 
         # Mock contourf result
         mock_cs_filled = MagicMock()
@@ -299,9 +292,7 @@ class TestPlotCruiseElements:
         mock_ax.set_ylim.assert_called_once_with(55, 65)
         mock_ax.set_xlabel.assert_called_once()
         mock_ax.set_ylabel.assert_called_once()
-        mock_ax.set_title.assert_called_once_with(
-            "Test Cruise", fontsize=14, fontweight="bold"
-        )
+        mock_ax.set_title.assert_called_once_with("Test Cruise", fontweight="bold")
         mock_ax.grid.assert_called_once()
         mock_ax.legend.assert_called_once()
 

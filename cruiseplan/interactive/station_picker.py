@@ -43,6 +43,7 @@ from cruiseplan.data.bathymetry import (
 from cruiseplan.data.pangaea import merge_campaign_tracks
 from cruiseplan.interactive.campaign_selector import CampaignSelector
 from cruiseplan.interactive.widgets import ModeIndicator, StatusDisplay
+from cruiseplan.output.map_generator import depth_levels
 from cruiseplan.output.output_utils import _positive_depth
 from cruiseplan.runtime.cruise import CruiseInstance
 from cruiseplan.utils.plot_config import create_bathymetry_colormap, get_colormap
@@ -398,19 +399,7 @@ class StationPicker:
 
         # 1. Filled Contours (The "Map" feel)
         if self.max_depth is not None and self.max_depth > 0:
-            import math
-
-            raw_step = self.max_depth / 5.0
-            magnitude = 10 ** math.floor(math.log10(raw_step))
-            for factor in (1, 2, 5, 10):
-                if raw_step <= factor * magnitude:
-                    step = factor * magnitude
-                    break
-            else:
-                step = magnitude * 10
-            filled_levels = [
-                -self.max_depth + i * step for i in range(int(self.max_depth / step))
-            ] + [0, 200]
+            filled_levels = depth_levels(self.max_depth)
         else:
             filled_levels = [
                 -8000,
