@@ -1,0 +1,556 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>cruiseplan.data.eez_boundaries &mdash; CruisePlan v0.5.0 v0.5.0.post1.dev21</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../_static/css/custom.css?v=393fce2e" />
+
+  
+      <script src="../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../_static/documentation_options.js?v=afb16e6e"></script>
+      <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../index.html" class="icon icon-home">
+            CruisePlan v0.5.0
+              <img src="../../../_static/cruise_plan_logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../user-guide/quick-start.html">Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user-guide/workflows.html">Workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user-guide/yaml-basics.html">YAML Basics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../user-guide/at-sea.html">Forecasts at sea</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/cli-commands.html">CLI Commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/yaml-full.html">YAML Configuration Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/output-formats.html">Output Formats</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../advanced/api-examples.html">API Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../demo-output.html">CruisePlan Demo</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../advanced/developer_guide.html">CruisePlan Developer Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../advanced/manual_testing.html">Manual Testing and Verification</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api/modules.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migrating_0_7_0.html">Upgrading from 0.6 to 0.7</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../migrating_0_6_0.html">Upgrading from 0.5 to 0.6</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../index.html">CruisePlan v0.5.0</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../index.html">Module code</a></li>
+      <li class="breadcrumb-item active">cruiseplan.data.eez_boundaries</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for cruiseplan.data.eez_boundaries</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">EEZ Boundary Data Management.</span>
+
+<span class="sd">Handles downloading, caching, and processing of Exclusive Economic Zone (EEZ)</span>
+<span class="sd">boundary data for marine research cruise planning and visualization.</span>
+
+<span class="sd">Notes</span>
+<span class="sd">-----</span>
+<span class="sd">Uses Marine Regions (marineregions.org) EEZ v12 dataset as the authoritative</span>
+<span class="sd">source for global EEZ boundaries. Data is cached locally to minimize repeated</span>
+<span class="sd">downloads.</span>
+
+<span class="sd">Data citation</span>
+<span class="sd">-------------</span>
+<span class="sd">Flanders Marine Institute (2023). Maritime Boundaries Geodatabase: Maritime</span>
+<span class="sd">Boundaries and Exclusive Economic Zones (200NM), version 12. Available online</span>
+<span class="sd">at https://www.marineregions.org/. https://doi.org/10.14284/632</span>
+<span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">zipfile</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">urllib.request</span><span class="w"> </span><span class="kn">import</span> <span class="n">urlretrieve</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gpd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">shapely.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">Point</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="k">pass</span>
+
+<span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+
+<span class="c1"># Marine Regions EEZ v12 (2023) - Global EEZ boundaries</span>
+<span class="c1"># Note: marineregions.org requires accepting a terms-of-service form for download.</span>
+<span class="c1"># Automated download is attempted but may fail; see ensure_eez_data() for manual</span>
+<span class="c1"># placement instructions.</span>
+<span class="n">EEZ_DOWNLOAD_URLS</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"https://www.marineregions.org/download_file.php?name=World_EEZ_v12_20231025_gpkg.zip"</span><span class="p">,</span>
+<span class="p">]</span>
+
+<span class="n">EEZ_CITATION</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"Flanders Marine Institute (2023). Maritime Boundaries Geodatabase: Maritime "</span>
+    <span class="s2">"Boundaries and Exclusive Economic Zones (200NM), version 12. Available online "</span>
+    <span class="s2">"at https://www.marineregions.org/. https://doi.org/10.14284/632"</span>
+<span class="p">)</span>
+
+<span class="c1"># Expected fields in EEZ GeoPackage for validation</span>
+<span class="n">EXPECTED_EEZ_FIELDS</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"SOVEREIGN1"</span><span class="p">,</span> <span class="s2">"GEONAME"</span><span class="p">,</span> <span class="s2">"AREA_KM2"</span><span class="p">,</span> <span class="s2">"geometry"</span><span class="p">]</span>
+<span class="n">EEZ_CACHE_DIR</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">".cruiseplan"</span> <span class="o">/</span> <span class="s2">"eez_data"</span>
+<span class="c1">#: Marine Regions' own name for the zone polygons; new downloads are saved under it.</span>
+<span class="n">EEZ_FILENAME</span> <span class="o">=</span> <span class="s2">"eez_v12.gpkg"</span>
+<span class="c1">#: Name used by cruiseplan before 0.7.0; a file already cached under it is still read.</span>
+<span class="n">EEZ_OLD_FILENAME</span> <span class="o">=</span> <span class="s2">"eez_boundaries.gpkg"</span>
+<span class="c1">#: Environment variable naming an EEZ polygon file to use instead of the cache.</span>
+<span class="n">EEZ_FILE_ENV</span> <span class="o">=</span> <span class="s2">"CRUISEPLAN_EEZ_FILE"</span>
+
+<span class="n">_MANUAL_INSTALL</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"To install manually:</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="s2">"  1. Go to https://www.marineregions.org/eez.php</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="s2">"  2. Under 'World EEZ v12', click [GeoPackage], fill in the form, "</span>
+    <span class="s2">"and download.</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="s2">"  3. From the zip, copy eez_v12.gpkg (the zone polygons, not "</span>
+    <span class="s2">"eez_boundaries_v12.gpkg, which holds the boundary lines) to:</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="sa">f</span><span class="s2">"     </span><span class="si">{</span><span class="n">EEZ_CACHE_DIR</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">EEZ_FILENAME</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="sa">f</span><span class="s2">"  or set </span><span class="si">{</span><span class="n">EEZ_FILE_ENV</span><span class="si">}</span><span class="s2"> to the path of eez_v12.gpkg wherever it is kept."</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_eez_fields</span><span class="p">(</span><span class="n">zones</span><span class="p">:</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">,</span> <span class="n">gpkg_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the problems with zones read from a GeoPackage as EEZ polygons.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    zones : geopandas.GeoDataFrame</span>
+<span class="sd">        Rows read from the file (any number, also none).</span>
+<span class="sd">    gpkg_path : Path</span>
+<span class="sd">        The file they came from, named in the messages.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    list[str]</span>
+<span class="sd">        One message per problem; empty when the EEZ polygon fields are present.</span>
+<span class="sd">    """</span>
+    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">field</span> <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">EXPECTED_EEZ_FIELDS</span> <span class="k">if</span> <span class="n">field</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">zones</span><span class="o">.</span><span class="n">columns</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">missing</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">zones</span><span class="o">.</span><span class="n">geom_type</span><span class="o">.</span><span class="n">isin</span><span class="p">([</span><span class="s2">"LineString"</span><span class="p">,</span> <span class="s2">"MultiLineString"</span><span class="p">])</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+        <span class="k">return</span> <span class="p">[</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">gpkg_path</span><span class="si">}</span><span class="s2"> holds the EEZ boundary lines, not the zone polygons; "</span>
+            <span class="s2">"use eez_v12.gpkg from the same Marine Regions zip"</span>
+        <span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">gpkg_path</span><span class="si">}</span><span class="s2"> lacks the EEZ fields </span><span class="si">{</span><span class="n">missing</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="eez_path">
+<a class="viewcode-back" href="../../../api/cruiseplan.data.html#cruiseplan.data.eez_boundaries.eez_path">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">eez_path</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Return the EEZ polygon file to use, or None when none is installed.</span>
+
+<span class="sd">    The file named by ``CRUISEPLAN_EEZ_FILE`` comes first, then ``eez_v12.gpkg``</span>
+<span class="sd">    and the older ``eez_boundaries.gpkg`` in ``~/.cruiseplan/eez_data/``. Its</span>
+<span class="sd">    fields are checked when it is read (:func:`load_eez_data`).</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    Path or None</span>
+<span class="sd">        Path of the first of these files that exists; None when the variable is</span>
+<span class="sd">        unset and the cache holds neither file.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    FileNotFoundError</span>
+<span class="sd">        If ``CRUISEPLAN_EEZ_FILE`` names a file that does not exist.</span>
+<span class="sd">    """</span>
+    <span class="n">env_value</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">EEZ_FILE_ENV</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">env_value</span><span class="p">:</span>
+        <span class="n">env_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">env_value</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">env_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">EEZ_FILE_ENV</span><span class="si">}</span><span class="s2">=</span><span class="si">{</span><span class="n">env_value</span><span class="si">}</span><span class="s2">: no such file"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">env_path</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">EEZ_FILENAME</span><span class="p">,</span> <span class="n">EEZ_OLD_FILENAME</span><span class="p">):</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">EEZ_CACHE_DIR</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+            <span class="k">return</span> <span class="n">EEZ_CACHE_DIR</span> <span class="o">/</span> <span class="n">name</span>
+    <span class="k">return</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="ensure_eez_data">
+<a class="viewcode-back" href="../../../api/cruiseplan.data.html#cruiseplan.data.eez_boundaries.ensure_eez_data">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">ensure_eez_data</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Ensure EEZ boundary data is available locally.</span>
+
+<span class="sd">    Uses the file from :func:`eez_path` when there is one; otherwise downloads</span>
+<span class="sd">    the Marine Regions EEZ v12 dataset into ``~/.cruiseplan/eez_data/``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    Path</span>
+<span class="sd">        Path to the local EEZ GeoPackage file.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    FileNotFoundError</span>
+<span class="sd">        If download fails or the extracted file is not found.</span>
+<span class="sd">    """</span>
+    <span class="n">found_path</span> <span class="o">=</span> <span class="n">eez_path</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">found_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EEZ data found at: </span><span class="si">{</span><span class="n">found_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">found_path</span>
+
+    <span class="n">EEZ_CACHE_DIR</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">eez_file_path</span> <span class="o">=</span> <span class="n">EEZ_CACHE_DIR</span> <span class="o">/</span> <span class="n">EEZ_FILENAME</span>
+
+    <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"Downloading EEZ boundary data from Marine Regions..."</span><span class="p">)</span>
+    <span class="n">zip_path</span> <span class="o">=</span> <span class="n">EEZ_CACHE_DIR</span> <span class="o">/</span> <span class="s2">"eez_data.zip"</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># Try each download URL until one works</span>
+        <span class="k">for</span> <span class="n">url</span> <span class="ow">in</span> <span class="n">EEZ_DOWNLOAD_URLS</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Attempting download from: </span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="n">urlretrieve</span><span class="p">(</span><span class="n">url</span><span class="p">,</span> <span class="n">zip_path</span><span class="p">)</span>
+                <span class="c1"># Marine Regions redirects unauthenticated requests to an HTML</span>
+                <span class="c1"># acceptance page (HTTP 200, not a network error).  Check that we</span>
+                <span class="c1"># actually got a zip before accepting it.</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="n">zipfile</span><span class="o">.</span><span class="n">is_zipfile</span><span class="p">(</span><span class="n">zip_path</span><span class="p">):</span>
+                    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"Download from </span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s2"> returned non-zip content "</span>
+                        <span class="s2">"(likely a terms-of-service page requiring browser interaction)"</span>
+                    <span class="p">)</span>
+                    <span class="n">zip_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                    <span class="k">continue</span>
+                <span class="k">break</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - download fallback: try the next URL</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Download failed from </span><span class="si">{</span><span class="n">url</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="n">zip_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="k">continue</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span>
+                <span class="s2">"Automated EEZ data download failed. "</span>
+                <span class="s2">"Marine Regions requires accepting a terms-of-service form in a browser.</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="o">+</span> <span class="n">_MANUAL_INSTALL</span>
+            <span class="p">)</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Downloaded EEZ data to: </span><span class="si">{</span><span class="n">zip_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+        <span class="c1"># Extract and validate the GeoPackage file</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">_extract_and_validate_eez_data</span><span class="p">(</span><span class="n">zip_path</span><span class="p">,</span> <span class="n">eez_file_path</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span>
+                <span class="s2">"Downloaded EEZ data does not contain valid EEZ boundaries "</span>
+                <span class="s2">"with expected schema (SOVEREIGN1, GEONAME, AREA_KM2).</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="o">+</span> <span class="n">_MANUAL_INSTALL</span>
+            <span class="p">)</span>
+
+        <span class="c1"># Clean up zip file</span>
+        <span class="n">zip_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"EEZ data extracted to: </span><span class="si">{</span><span class="n">eez_file_path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+        <span class="c1"># Expected failures (ToS redirect, schema mismatch) — clean up zip and</span>
+        <span class="c1"># re-raise without adding a redundant traceback on top of the message.</span>
+        <span class="k">if</span> <span class="n">zip_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+            <span class="n">zip_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+        <span class="k">raise</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Failed to download or extract EEZ data"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">zip_path</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+            <span class="n">zip_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+        <span class="k">raise</span>
+
+    <span class="k">return</span> <span class="n">eez_file_path</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_extract_and_validate_eez_data</span><span class="p">(</span><span class="n">zip_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">eez_file_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Extract GeoPackage from zip and validate it contains expected EEZ schema.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    zip_path : Path</span>
+<span class="sd">        Path to the downloaded zip file</span>
+<span class="sd">    eez_file_path : Path</span>
+<span class="sd">        Target path for the validated EEZ GeoPackage</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    bool</span>
+<span class="sd">        True if extraction and validation succeeded, False otherwise</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">zipfile</span><span class="o">.</span><span class="n">ZipFile</span><span class="p">(</span><span class="n">zip_path</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">)</span> <span class="k">as</span> <span class="n">zip_ref</span><span class="p">:</span>
+            <span class="c1"># Look for .gpkg files in the zip</span>
+            <span class="n">gpkg_files</span> <span class="o">=</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">zip_ref</span><span class="o">.</span><span class="n">namelist</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".gpkg"</span><span class="p">)]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">gpkg_files</span><span class="p">:</span>
+                <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"No GeoPackage (.gpkg) file found in downloaded zip"</span><span class="p">)</span>
+                <span class="k">return</span> <span class="kc">False</span>
+
+            <span class="c1"># Try each GeoPackage file until we find one with valid EEZ data</span>
+            <span class="k">for</span> <span class="n">gpkg_name</span> <span class="ow">in</span> <span class="n">gpkg_files</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="c1"># Extract to temporary location for validation</span>
+                    <span class="n">gpkg_basename</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">gpkg_name</span><span class="p">)</span><span class="o">.</span><span class="n">name</span>
+                    <span class="n">temp_path</span> <span class="o">=</span> <span class="n">eez_file_path</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"temp_</span><span class="si">{</span><span class="n">gpkg_basename</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="n">zip_ref</span><span class="o">.</span><span class="n">extract</span><span class="p">(</span><span class="n">gpkg_name</span><span class="p">,</span> <span class="n">eez_file_path</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+                    <span class="n">extracted_path</span> <span class="o">=</span> <span class="n">eez_file_path</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="n">gpkg_name</span>
+                    <span class="n">extracted_dir</span> <span class="o">=</span> <span class="n">extracted_path</span><span class="o">.</span><span class="n">parent</span>
+                    <span class="n">extracted_path</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">temp_path</span><span class="p">)</span>
+                    <span class="c1"># Remove any subdirectory created by extract() (e.g. World_EEZ_v12_20231025/)</span>
+                    <span class="k">if</span> <span class="n">extracted_dir</span> <span class="o">!=</span> <span class="n">eez_file_path</span><span class="o">.</span><span class="n">parent</span><span class="p">:</span>
+                        <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+                            <span class="n">extracted_dir</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
+
+                    <span class="c1"># Validate the GeoPackage contains expected EEZ schema</span>
+                    <span class="k">if</span> <span class="n">_validate_eez_schema</span><span class="p">(</span><span class="n">temp_path</span><span class="p">):</span>
+                        <span class="c1"># Valid EEZ data found - move to final location</span>
+                        <span class="n">temp_path</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">eez_file_path</span><span class="p">)</span>
+                        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Successfully validated EEZ data from </span><span class="si">{</span><span class="n">gpkg_name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                        <span class="k">return</span> <span class="kc">True</span>
+                    <span class="c1"># Invalid schema - clean up and try next file</span>
+                    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                        <span class="sa">f</span><span class="s2">"GeoPackage </span><span class="si">{</span><span class="n">gpkg_name</span><span class="si">}</span><span class="s2"> does not contain valid EEZ schema"</span>
+                    <span class="p">)</span>
+                    <span class="n">temp_path</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - skip unreadable GeoPackage, try the next one</span>
+                    <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to process </span><span class="si">{</span><span class="n">gpkg_name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                    <span class="k">continue</span>
+
+            <span class="n">logger</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"No valid EEZ GeoPackage found in zip file"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">exception</span><span class="p">(</span><span class="s2">"Failed to extract GeoPackage"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_validate_eez_schema</span><span class="p">(</span><span class="n">gpkg_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Validate that a GeoPackage contains expected EEZ fields and data.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    gpkg_path : Path</span>
+<span class="sd">        Path to the GeoPackage file to validate</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    bool</span>
+<span class="sd">        True if the GeoPackage contains valid EEZ data with expected schema</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">gpkg_path</span><span class="p">)</span>
+
+        <span class="n">problems</span> <span class="o">=</span> <span class="n">_check_eez_fields</span><span class="p">(</span><span class="n">gdf</span><span class="p">,</span> <span class="n">gpkg_path</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">problems</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">problems</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+        <span class="c1"># Check if it has geometry data</span>
+        <span class="k">if</span> <span class="n">gdf</span><span class="o">.</span><span class="n">empty</span> <span class="ow">or</span> <span class="n">gdf</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">isna</span><span class="p">()</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"GeoPackage contains no valid geometry data"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+        <span class="c1"># Basic sanity check - should have reasonable number of EEZ zones</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">100</span><span class="p">:</span>  <span class="c1"># Real EEZ data should have 200+ zones globally</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"GeoPackage contains suspiciously few EEZ zones: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+            <span class="p">)</span>
+            <span class="k">return</span> <span class="kc">False</span>
+
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"EEZ validation successful: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span><span class="si">}</span><span class="s2"> zones, expected fields present"</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="kc">True</span>
+
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - schema check returns False on any read failure</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Failed to validate EEZ schema: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<div class="viewcode-block" id="load_eez_data">
+<a class="viewcode-back" href="../../../api/cruiseplan.data.html#cruiseplan.data.eez_boundaries.load_eez_data">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">load_eez_data</span><span class="p">(</span>
+    <span class="n">bbox</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Load EEZ boundary data as a GeoDataFrame with optional spatial filtering.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    bbox : tuple of float, optional</span>
+<span class="sd">        Bounding box to filter EEZ data (min_lon, min_lat, max_lon, max_lat).</span>
+<span class="sd">        If None, loads global EEZ dataset. Spatial filtering is applied at</span>
+<span class="sd">        read-time for optimal performance.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    geopandas.GeoDataFrame</span>
+<span class="sd">        EEZ boundaries with country information and geometry.</span>
+
+<span class="sd">    Raises</span>
+<span class="sd">    ------</span>
+<span class="sd">    FileNotFoundError</span>
+<span class="sd">        If the file lacks the EEZ polygon fields (for example the boundary lines).</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    Uses GeoPandas spatial windowing (bbox parameter to read_file) for efficient</span>
+<span class="sd">    filtering at read-time, avoiding memory overhead of loading the full global</span>
+<span class="sd">    dataset when only a small cruise area is needed.</span>
+<span class="sd">    """</span>
+    <span class="n">eez_file</span> <span class="o">=</span> <span class="n">ensure_eez_data</span><span class="p">()</span>
+
+    <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loading EEZ data from: </span><span class="si">{</span><span class="n">eez_file</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="c1"># Use GeoPandas spatial windowing for efficient bbox filtering at read-time</span>
+    <span class="k">if</span> <span class="n">bbox</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># GeoPandas expects bbox as (minx, miny, maxx, maxy) - same as our format</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loading EEZ data with spatial filter: </span><span class="si">{</span><span class="n">bbox</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">eez_gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">eez_file</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="n">bbox</span><span class="p">)</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Spatially filtered to </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">eez_gdf</span><span class="p">)</span><span class="si">}</span><span class="s2"> EEZ zones in bounding box"</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># Load full global dataset when no bbox specified</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"Loading full global EEZ dataset"</span><span class="p">)</span>
+        <span class="n">eez_gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="n">eez_file</span><span class="p">)</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loaded </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">eez_gdf</span><span class="p">)</span><span class="si">}</span><span class="s2"> EEZ zones globally"</span><span class="p">)</span>
+
+    <span class="n">problems</span> <span class="o">=</span> <span class="n">_check_eez_fields</span><span class="p">(</span><span class="n">eez_gdf</span><span class="p">,</span> <span class="n">eez_file</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">problems</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="n">problems</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">_MANUAL_INSTALL</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">eez_gdf</span></div>
+
+
+
+<div class="viewcode-block" id="get_eez_for_point">
+<a class="viewcode-back" href="../../../api/cruiseplan.data.html#cruiseplan.data.eez_boundaries.get_eez_for_point">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_eez_for_point</span><span class="p">(</span><span class="n">lat</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">lon</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Determine which EEZ contains a given point.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    lat : float</span>
+<span class="sd">        Latitude in decimal degrees.</span>
+<span class="sd">    lon : float</span>
+<span class="sd">        Longitude in decimal degrees.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    dict or None</span>
+<span class="sd">        Dictionary with EEZ information (country, zone name, etc.) if point</span>
+<span class="sd">        is within an EEZ, None if in international waters.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    For single point queries, this function loads only EEZ zones near the</span>
+<span class="sd">    point to optimize performance.</span>
+<span class="sd">    """</span>
+    <span class="c1"># Create a small bounding box around the point for efficient loading</span>
+    <span class="n">buffer</span> <span class="o">=</span> <span class="mf">1.0</span>  <span class="c1"># degrees</span>
+    <span class="n">bbox</span> <span class="o">=</span> <span class="p">(</span><span class="n">lon</span> <span class="o">-</span> <span class="n">buffer</span><span class="p">,</span> <span class="n">lat</span> <span class="o">-</span> <span class="n">buffer</span><span class="p">,</span> <span class="n">lon</span> <span class="o">+</span> <span class="n">buffer</span><span class="p">,</span> <span class="n">lat</span> <span class="o">+</span> <span class="n">buffer</span><span class="p">)</span>
+
+    <span class="n">eez_gdf</span> <span class="o">=</span> <span class="n">load_eez_data</span><span class="p">(</span><span class="n">bbox</span><span class="o">=</span><span class="n">bbox</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">eez_gdf</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="c1"># Create point geometry</span>
+    <span class="n">point</span> <span class="o">=</span> <span class="n">Point</span><span class="p">(</span><span class="n">lon</span><span class="p">,</span> <span class="n">lat</span><span class="p">)</span>
+
+    <span class="c1"># Find EEZ containing the point</span>
+    <span class="n">containing_eez</span> <span class="o">=</span> <span class="n">eez_gdf</span><span class="p">[</span><span class="n">eez_gdf</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="n">point</span><span class="p">)]</span>
+
+    <span class="k">if</span> <span class="n">containing_eez</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="c1"># Return information about the first matching EEZ</span>
+    <span class="n">eez_info</span> <span class="o">=</span> <span class="n">containing_eez</span><span class="o">.</span><span class="n">iloc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"country"</span><span class="p">:</span> <span class="n">eez_info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"SOVEREIGN1"</span><span class="p">,</span> <span class="s2">"Unknown"</span><span class="p">),</span>
+        <span class="s2">"eez_name"</span><span class="p">:</span> <span class="n">eez_info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GEONAME"</span><span class="p">,</span> <span class="s2">"Unknown"</span><span class="p">),</span>
+        <span class="s2">"area_km2"</span><span class="p">:</span> <span class="n">eez_info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"AREA_KM2"</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span>
+        <span class="s2">"iso_code"</span><span class="p">:</span> <span class="n">eez_info</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ISO_SOV1"</span><span class="p">,</span> <span class="s2">"Unknown"</span><span class="p">),</span>
+    <span class="p">}</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p></p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

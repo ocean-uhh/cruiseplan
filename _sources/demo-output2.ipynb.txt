@@ -1,0 +1,2914 @@
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "intro",
+   "metadata": {},
+   "source": [
+    "# CruisePlan Demo \n",
+    "\n",
+    "This notebook demonstrates the complete CruisePlan workflow using Python functions rather than CLI commands. Each section corresponds to a CLI subcommand and shows how to accomplish the same tasks programmatically.\n",
+    "\n",
+    "## Workflow Overview\n",
+    "\n",
+    "The data preparation phase includes steps 1 and 2, the cruise configuration is steps 3 and 4, and the scheduling is step 5.\n",
+    "\n",
+    "1. **Bathymetry**: Get bathymetry data for depth calculations\n",
+    "2. **Pangaea**: Search PANGAEA database for relevant oceanographic datasets\n",
+    "3. **Stations**: Interactive station planning (or programmatic configuration)\n",
+    "4. **Process**: Enrich configuration with depths/coordinates + validate\n",
+    "5. **Schedule**: Generate cruise timeline and outputs\n",
+    "\n",
+    "All outputs will be saved to `tests_output/demo/` for easy exploration."
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "setup",
+   "metadata": {},
+   "source": [
+    "## Setup and Imports"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 1,
+   "id": "setup-imports",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:17:54.193133Z",
+     "iopub.status.busy": "2026-12-31T05:17:54.192982Z",
+     "iopub.status.idle": "2026-12-31T05:17:55.307204Z",
+     "shell.execute_reply": "2026-12-31T05:17:55.306267Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "Demo outputs will be saved to: /home/runner/work/cruiseplan/cruiseplan/notebooks/../tests_output/demo\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Core imports\n",
+    "import logging\n",
+    "from pathlib import Path\n",
+    "\n",
+    "import xarray as xr\n",
+    "\n",
+    "import cruiseplan\n",
+    "from cruiseplan.config.ports import (\n",
+    "    add_custom_port,\n",
+    "    get_available_ports,\n",
+    "    list_ports_in_region,\n",
+    ")\n",
+    "from cruiseplan.config.yaml_io import save_yaml\n",
+    "\n",
+    "# Set up output directory\n",
+    "output_dir = Path(\"../tests_output/demo\")\n",
+    "output_dir.mkdir(parents=True, exist_ok=True)\n",
+    "\n",
+    "print(f\"Demo outputs will be saved to: {output_dir.absolute()}\")\n",
+    "\n",
+    "# Configure logging to see what's happening\n",
+    "logging.basicConfig(level=logging.INFO, format=\"%(levelname)s: %(message)s\")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "step1-header",
+   "metadata": {},
+   "source": [
+    "## Phase 1: Data Preparation\n",
+    "\n",
+    "### Step 1: Download Bathymetry Data\n",
+    "\n",
+    "**CLI Equivalent**: \n",
+    "\n",
+    "```bash\n",
+    "cruiseplan bathymetry --bathy-source etopo2022\n",
+    "```\n",
+    "\n",
+    "First, we need bathymetry data for depth calculations and visualization."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "id": "step1-download",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:17:55.309008Z",
+     "iopub.status.busy": "2026-12-31T05:17:55.308748Z",
+     "iopub.status.idle": "2026-12-31T05:19:32.776828Z",
+     "shell.execute_reply": "2026-12-31T05:19:32.776137Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Downloading etopo2022 bathymetry data to /home/runner/work/cruiseplan/cruiseplan/data/bathymetry\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Downloading ETOPO dataset to /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Attempting download from: https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/60s/60s_bed_elev_netcdf/ETOPO_2022_v1_60s_N90W180_bed.nc\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "📥 Downloading bathymetry data...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 0.00B [00:00, ?B/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 95.9kB [00:00, 869kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 575kB [00:00, 3.12MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 1.60MB [00:00, 6.40MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 2.37MB [00:00, 6.80MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 3.12MB [00:00, 6.76MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 3.82MB [00:00, 6.85MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 4.62MB [00:00, 6.66MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 5.39MB [00:00, 6.71MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 6.11MB [00:01, 6.87MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 6.77MB [00:01, 6.71MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 7.42MB [00:01, 6.70MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 8.12MB [00:01, 6.49MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 8.74MB [00:01, 6.49MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 9.47MB [00:01, 6.74MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 10.1MB [00:01, 6.64MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 10.8MB [00:01, 6.63MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 11.5MB [00:01, 6.56MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 12.3MB [00:01, 6.57MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 13.0MB [00:02, 6.79MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 13.6MB [00:02, 6.73MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 14.3MB [00:02, 6.61MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 15.0MB [00:02, 6.67MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 15.6MB [00:02, 6.66MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 16.3MB [00:02, 6.45MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 17.0MB [00:02, 6.64MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 17.6MB [00:02, 6.58MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 18.3MB [00:02, 6.52MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 18.9MB [00:03, 6.50MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 19.5MB [00:03, 6.49MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 20.2MB [00:03, 6.71MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 20.9MB [00:03, 6.58MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 21.5MB [00:03, 6.27MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 22.2MB [00:03, 6.50MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 22.9MB [00:03, 6.49MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 23.7MB [00:03, 6.54MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 24.4MB [00:03, 6.73MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 25.0MB [00:04, 6.68MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 25.7MB [00:04, 6.69MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 26.5MB [00:04, 6.68MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 27.3MB [00:04, 6.53MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 28.0MB [00:04, 6.56MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 28.7MB [00:04, 6.73MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 29.5MB [00:04, 6.65MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 30.2MB [00:04, 6.67MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 31.0MB [00:04, 6.58MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 31.7MB [00:05, 6.55MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 32.5MB [00:05, 6.53MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 33.2MB [00:05, 6.32MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 33.9MB [00:05, 6.40MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 34.6MB [00:05, 6.63MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 35.3MB [00:05, 5.65MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 36.0MB [00:05, 5.76MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 36.7MB [00:05, 5.93MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 37.3MB [00:06, 4.91MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 37.8MB [00:06, 4.71MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 38.3MB [00:06, 4.60MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 38.9MB [00:06, 5.04MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 39.5MB [00:06, 4.99MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 40.0MB [00:06, 4.91MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 40.5MB [00:06, 4.43MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 40.9MB [00:07, 3.78MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 41.5MB [00:07, 4.13MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 42.0MB [00:07, 4.29MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 42.5MB [00:07, 4.52MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 43.2MB [00:07, 4.59MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 43.7MB [00:07, 4.11MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 44.1MB [00:14, 265kB/s] "
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 44.5MB [00:14, 337kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 45.3MB [00:14, 550kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 46.0MB [00:14, 830kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 46.8MB [00:14, 1.19MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 47.5MB [00:14, 1.63MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 48.1MB [00:14, 1.95MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 48.6MB [00:21, 294kB/s] "
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 48.9MB [00:21, 359kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 49.5MB [00:21, 505kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 50.0MB [00:21, 678kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 50.5MB [00:21, 897kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 51.2MB [00:21, 1.31MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 51.9MB [00:21, 1.81MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 52.4MB [00:22, 2.18MB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 52.9MB [00:29, 237kB/s] "
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 53.3MB [00:37, 127kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 53.5MB [00:37, 153kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 54.1MB [00:38, 235kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 54.9MB [00:38, 384kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 55.3MB [00:46, 152kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 55.5MB [00:52, 103kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 55.7MB [01:00, 71.2kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 55.9MB [01:00, 87.0kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 56.1MB [01:07, 59.2kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 56.2MB [01:13, 47.1kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 56.3MB [01:13, 54.8kB/s]"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\r",
+      "Downloading ETOPO: 56.5MB [01:24, 705kB/s] "
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "\n",
+      "WARNING: Failed to download from https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/60s/60s_bed_elev_netcdf/ETOPO_2022_v1_60s_N90W180_bed.nc: HTTPSConnectionPool(host='www.ngdc.noaa.gov', port=443): Read timed out.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Attempting download from: https://www.ncei.noaa.gov/thredds/fileServer/global/ETOPO2022/60s/60s_bed_elev_netcdf/ETOPO_2022_v1_60s_N90W180_bed.nc\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Failed to download from https://www.ncei.noaa.gov/thredds/fileServer/global/ETOPO2022/60s/60s_bed_elev_netcdf/ETOPO_2022_v1_60s_N90W180_bed.nc: HTTPSConnectionPool(host='www.ncei.noaa.gov', port=443): Read timed out. (read timeout=10)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "ERROR: Automatic download failed. Download the file manually from https://www.ngdc.noaa.gov/thredds/fileServer/global/ETOPO2022/60s/60s_bed_elev_netcdf/ETOPO_2022_v1_60s_N90W180_bed.nc and save it to /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Initialize bathymetry manager with ETOPO2022 data\n",
+    "print(\"📥 Downloading bathymetry data...\")\n",
+    "bathy_result = cruiseplan.bathymetry(bathy_source=\"etopo2022\")\n",
+    "bathy_path = bathy_result.data_file"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "step2-header",
+   "metadata": {},
+   "source": [
+    "### Step 2: Search PANGAEA Database\n",
+    "\n",
+    "**CLI Equivalent** (from root, rather than notebooks/ directory): \n",
+    "\n",
+    "```bash\n",
+    "cruiseplan pangaea \"CTD\" --lat 50 70 --lon -60 -30 --limit 5 --output-dir tests_output/demo --output demo`\n",
+    "```\n",
+    "\n",
+    "Search for relevant oceanographic datasets to inform our cruise planning."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "id": "step2-pandoi",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:32.778754Z",
+     "iopub.status.busy": "2026-12-31T05:19:32.778604Z",
+     "iopub.status.idle": "2026-12-31T05:19:47.757131Z",
+     "shell.execute_reply": "2026-12-31T05:19:47.756398Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Searching PANGAEA for: 'CTD'\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Geographic bounds: lat [50, 70], lon [-60, -30]\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "🔍 Searching PANGAEA database and downloading station data...\n",
+      "   Query: 'CTD'\n",
+      "   Geographic bounds: 50°N-70°N, 60°W-30°W\n",
+      "   Limit: 5 datasets\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Search found 1875 total matches. Retrieving first 5...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Found 5 datasets\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: DOI file: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_dois.txt\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Stations file: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo.pkl\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Processing 5 DOIs...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Rate limit: 1.0 requests/second\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Fetching PANGAEA dataset: 10.1594/PANGAEA.755512\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Fetching PANGAEA dataset: 10.1594/PANGAEA.604878\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Fetching PANGAEA dataset: 10.1594/PANGAEA.604842\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Fetching PANGAEA dataset: 10.1594/PANGAEA.604887\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "/home/runner/micromamba/envs/docs/lib/python3.11/site-packages/pangaeapy/pandataset.py:433: PerformanceWarning: DataFrame is highly fragmented.  This is usually the result of calling `frame.insert` many times, which has poor performance.  Consider joining all columns at once using pd.concat(axis=1) instead. To get a de-fragmented frame, use `newframe = frame.copy()`\n",
+      "  self.data[\"Event\"] = list(self.events.values())[0].label\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Fetching PANGAEA dataset: 10.1594/PANGAEA.604857\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: PANGAEA processing completed successfully!\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Next step: cruiseplan stations -p /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo.pkl\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "✅ PANGAEA processing completed!\n",
+      "   📄 demo_dois.txt\n",
+      "   📄 demo.pkl\n"
+     ]
+    }
+   ],
+   "source": [
+    "print(\"🔍 Searching PANGAEA database and downloading station data...\")\n",
+    "\n",
+    "# Define search parameters\n",
+    "query = \"CTD\"  # or \"CTD temperature North Atlantic\"\n",
+    "lat_bounds = [50, 70]  # min_lat, max_lat\n",
+    "lon_bounds = [-60, -30]  # min_lon, max_lon\n",
+    "limit = 5\n",
+    "\n",
+    "print(f\"   Query: '{query}'\")\n",
+    "print(\"   Geographic bounds: 50°N-70°N, 60°W-30°W\")\n",
+    "print(f\"   Limit: {limit} datasets\")\n",
+    "\n",
+    "# Search and download in one step\n",
+    "try:\n",
+    "    pangaea_result = cruiseplan.pangaea(\n",
+    "        query_terms=query,\n",
+    "        lat_bounds=lat_bounds,\n",
+    "        lon_bounds=lon_bounds,\n",
+    "        limit=limit,\n",
+    "        output_dir=str(output_dir),\n",
+    "        output=\"demo\",\n",
+    "    )\n",
+    "\n",
+    "    # Extract data from result\n",
+    "    pangaea_stations = pangaea_result.stations_data\n",
+    "    pangaea_files = pangaea_result.files_created\n",
+    "\n",
+    "    if pangaea_files:\n",
+    "        print(\"✅ PANGAEA processing completed!\")\n",
+    "        for file in pangaea_files:\n",
+    "            print(f\"   📄 {file.name!s}\")\n",
+    "    else:\n",
+    "        print(\"❌ No datasets found or processing failed\")\n",
+    "\n",
+    "except Exception as e:  # noqa: BLE001 - demo: show the error and continue\n",
+    "    print(f\"❌ PANGAEA processing failed: {e}\")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "step4-header",
+   "metadata": {},
+   "source": [
+    "## Phase 2: Cruise configuration\n",
+    "\n",
+    "### Step 3: Create Station Configuration\n",
+    "\n",
+    "**CLI Equivalent**: \n",
+    "```bash\n",
+    "cruiseplan stations --pangaea-file demo_stations.pkl --lat 50 70 --lon -60 -30`\n",
+    "```\n",
+    "\n",
+    "**BUT** for this demo, we'll create a programmatic station configuration rather than using the interactive interface.  Maybe we'll make an interactive demo to show the other options, but the interactive part runs nicely from the command line."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 4,
+   "id": "step4-stations",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:47.759167Z",
+     "iopub.status.busy": "2026-12-31T05:19:47.759018Z",
+     "iopub.status.idle": "2026-12-31T05:19:47.772986Z",
+     "shell.execute_reply": "2026-12-31T05:19:47.772162Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Saved configuration to: ../tests_output/demo/demo_cruise.yaml\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "🗺️  Creating station configuration...\n",
+      "✅ Station configuration created\n",
+      "   Configuration saved to: ../tests_output/demo/demo_cruise.yaml\n",
+      "   Waypoints: 7\n",
+      "   Transects: 1\n",
+      "   Legs: 1\n"
+     ]
+    }
+   ],
+   "source": [
+    "print(\"🗺️  Creating station configuration...\")\n",
+    "\n",
+    "# Create a sample cruise configuration\n",
+    "cruise_config = {\n",
+    "    \"cruise_name\": \"Demo North Atlantic Survey 2025\",\n",
+    "    \"default_vessel_speed\": 10.0,\n",
+    "    \"turnaround_time\": 30.0,\n",
+    "    \"ctd_descent_rate\": 1.0,\n",
+    "    \"ctd_ascent_rate\": 1.0,\n",
+    "    \"calculate_transfer_between_sections\": True,\n",
+    "    \"calculate_depth_via_bathymetry\": True,\n",
+    "    \"start_date\": \"2025-06-01T00:00:00Z\",\n",
+    "    # Define stations along a transect\n",
+    "    \"points\": [\n",
+    "        {\n",
+    "            \"name\": \"STN_001\",\n",
+    "            \"latitude\": 55.0,\n",
+    "            \"longitude\": -50.0,\n",
+    "            \"operation_type\": \"CTD\",\n",
+    "            \"action\": \"profile\",\n",
+    "            \"comment\": \"Continental shelf station\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"STN_002\",\n",
+    "            \"latitude\": 57.0,\n",
+    "            \"longitude\": -45.0,\n",
+    "            \"operation_type\": \"CTD\",\n",
+    "            \"action\": \"profile\",\n",
+    "            \"comment\": \"Slope station\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"STN_003\",\n",
+    "            \"latitude\": 59.0,\n",
+    "            \"longitude\": -40.0,\n",
+    "            \"operation_type\": \"CTD\",\n",
+    "            \"action\": \"profile\",\n",
+    "            \"comment\": \"Deep water station\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"STN_004\",\n",
+    "            \"latitude\": 61.0,\n",
+    "            \"longitude\": -35.0,\n",
+    "            \"operation_type\": \"water_sampling\",\n",
+    "            \"action\": \"sampling\",\n",
+    "            \"duration\": 180.0,\n",
+    "            \"comment\": \"Water sampling station\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"MOOR_001\",\n",
+    "            \"latitude\": 60.5,\n",
+    "            \"longitude\": -38.0,\n",
+    "            \"operation_type\": \"mooring\",\n",
+    "            \"action\": \"deployment\",\n",
+    "            \"duration\": 240.0,\n",
+    "            \"comment\": \"Mooring deployment\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"STN_005\",\n",
+    "            \"latitude\": 63.0,\n",
+    "            \"longitude\": -30.0,\n",
+    "            \"operation_type\": \"CTD\",\n",
+    "            \"action\": \"profile\",\n",
+    "            \"comment\": \"Northern end station\",\n",
+    "        },\n",
+    "        {\n",
+    "            \"name\": \"STN_006\",\n",
+    "            \"latitude\": 58.0,\n",
+    "            \"longitude\": -42.0,\n",
+    "            \"operation_type\": \"CTD\",\n",
+    "            \"action\": \"profile\",\n",
+    "            \"comment\": \"Return transect station\",\n",
+    "        },\n",
+    "    ],\n",
+    "    # Add scientific transit\n",
+    "    \"lines\": [\n",
+    "        {\n",
+    "            \"name\": \"Demo_ADCP_Survey\",\n",
+    "            \"operation_type\": \"underway\",\n",
+    "            \"action\": \"ADCP\",\n",
+    "            \"vessel_speed\": 5.0,\n",
+    "            \"route\": [\n",
+    "                {\"latitude\": 56.0, \"longitude\": -48.0},\n",
+    "                {\"latitude\": 56.0, \"longitude\": -38.0},\n",
+    "            ],\n",
+    "            \"comment\": \"Zonal ADCP survey transect\",\n",
+    "        }\n",
+    "    ],\n",
+    "    # Define execution order with leg-based port definitions\n",
+    "    \"legs\": [\n",
+    "        {\n",
+    "            \"name\": \"Demo_Survey\",\n",
+    "            \"departure_port\": \"port_st_johns\",\n",
+    "            \"arrival_port\": \"port_st_johns\",\n",
+    "            \"first_activity\": \"STN_001\",\n",
+    "            \"last_activity\": \"STN_006\",\n",
+    "            \"activities\": [\n",
+    "                \"STN_001\",\n",
+    "                \"STN_002\",\n",
+    "                \"STN_003\",\n",
+    "                \"Demo_ADCP_Survey\",\n",
+    "                \"STN_004\",\n",
+    "                \"MOOR_001\",\n",
+    "                \"STN_005\",\n",
+    "                \"STN_006\",\n",
+    "            ],\n",
+    "        }\n",
+    "    ],\n",
+    "}\n",
+    "\n",
+    "# Save configuration\n",
+    "config_file = output_dir / \"demo_cruise.yaml\"\n",
+    "save_yaml(cruise_config, config_file)\n",
+    "\n",
+    "print(\"✅ Station configuration created\")\n",
+    "print(f\"   Configuration saved to: {config_file}\")\n",
+    "print(f\"   Waypoints: {len(cruise_config['points'])}\")\n",
+    "print(f\"   Transects: {len(cruise_config['lines'])}\")\n",
+    "print(f\"   Legs: {len(cruise_config['legs'])}\")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "44a5563a",
+   "metadata": {},
+   "source": [
+    "### Step 3.5: Manually edit configuration\n",
+    "\n",
+    "The cruise configuration in `stations.yaml` will have some default values that need to be manually updated.  These include the `departure_port` and `arrival_port` within the cruise leg definition.  Default values are called \"port_update\", but can be replaced using values from the catalog of ports.\n",
+    "\n",
+    "```yaml\n",
+    "legs:\n",
+    "  - name: Interactive_Survey\n",
+    "    departure_port: port_update\n",
+    "    arrival_port: port_update\n",
+    "    first_waypoint: STN_001\n",
+    "    last_waypoint: STN_002\n",
+    "    strategy: sequential\n",
+    "    activities:\n",
+    "      - STN_001\n",
+    "      - STN_002\n",
+    "      - Transit_01\n",
+    "      - Area_01\n",
+    "```"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 5,
+   "id": "3fcbbee3",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:47.774475Z",
+     "iopub.status.busy": "2026-12-31T05:19:47.774337Z",
+     "iopub.status.idle": "2026-12-31T05:19:47.779006Z",
+     "shell.execute_reply": "2026-12-31T05:19:47.778029Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "port_reykjavik: Port: Reykjavik\n",
+      "port_nuuk: Port: Nuuk\n",
+      "port_tromso: Port: Tromsø\n",
+      "port_trondheim: Port: Trondheim\n",
+      "port_bergen: Port: Bergen\n",
+      "port_southampton: Port: Southampton\n",
+      "port_bremerhaven: Port: Bremerhaven\n",
+      "port_hamburg: Port: Hamburg\n",
+      "port_emden: Port: Emden\n",
+      "port_rostock: Port: Rostock\n",
+      "port_kiel: Port: Kiel\n",
+      "port_brest: Port: Brest\n",
+      "port_nice: Port: Nice\n",
+      "port_vigo: Port: Vigo\n",
+      "port_cadiz: Port: Cadiz\n",
+      "port_malaga: Port: Malaga\n",
+      "port_heraklion: Port: Heraklion\n",
+      "port_catania: Port: Catania\n",
+      "port_limassol: Port: Limassol\n",
+      "port_las_palmas: Port: Las Palmas\n",
+      "port_ponta_delgada: Port: Ponta Delgada\n",
+      "port_funchal: Port: Funchal\n",
+      "port_mindelo: Port: Mindelo\n",
+      "port_walvis_bay: Port: Walvis Bay\n",
+      "port_durban: Port: Durban\n",
+      "port_halifax: Port: Halifax\n",
+      "port_st_johns: Port: St. John's\n",
+      "port_vancouver: Port: Vancouver\n",
+      "port_woods_hole: Port: Woods Hole\n",
+      "port_san_diego: Port: San Diego\n",
+      "port_astoria: Port: Astoria\n",
+      "port_honolulu: Port: Honolulu\n",
+      "port_ensenada: Port: Ensenada\n",
+      "port_balboa: Port: Balboa\n",
+      "port_bridgetown: Port: Bridgetown\n",
+      "port_rio_de_janeiro: Port: Rio de Janeiro\n",
+      "port_fortaleza: Port: Fortaleza\n",
+      "port_belem: Port: Belem\n",
+      "port_recife: Port: Recife\n",
+      "port_antofagasta: Port: Antofagasta\n",
+      "port_port_louis_mauritius: Port: Port Louis\n",
+      "port_la_reunion: Port: La Reunion\n",
+      "port_port_louis_seychelles: Port: Port Louis\n",
+      "port_colombo: Port: Colombo\n",
+      "port_singapore: Port: Singapore\n",
+      "port_yokohama: Port: Yokohama\n",
+      "port_fremantle: Port: Fremantle\n",
+      "port_wellington: Port: Wellington\n",
+      "port_christchurch: Port: Christchurch\n",
+      "port_auckland: Port: Auckland\n",
+      "port_papeete: Port: Papeete\n",
+      "port_update: Port: Hamburg (DEFAULT UPDATE PLACEHOLDER)\n",
+      "port_update_departure: Port: Hamburg (DEPARTURE PLACEHOLDER)\n",
+      "port_update_arrival: Port: Hamburg (ARRIVAL PLACEHOLDER)\n",
+      "port_reykjavik: Reykjavik\n",
+      "port_tromso: Tromsø\n",
+      "port_trondheim: Trondheim\n",
+      "port_bergen: Bergen\n",
+      "port_southampton: Southampton\n",
+      "port_bremerhaven: Bremerhaven\n",
+      "port_hamburg: Hamburg\n",
+      "port_emden: Emden\n",
+      "port_rostock: Rostock\n",
+      "port_kiel: Kiel\n",
+      "port_update: Hamburg (DEFAULT UPDATE PLACEHOLDER)\n",
+      "port_update_departure: Hamburg (DEPARTURE PLACEHOLDER)\n",
+      "port_update_arrival: Hamburg (ARRIVAL PLACEHOLDER)\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Using cruiseplan.schema.ports with get_available_ports() and list_ports_in_region()\n",
+    "\n",
+    "ports = get_available_ports()\n",
+    "\n",
+    "# Display them nicely\n",
+    "for port_id, description in ports.items():\n",
+    "    print(f\"{port_id}: {description}\")\n",
+    "\n",
+    "# Or get ports in a specific region\n",
+    "north_atlantic_ports = list_ports_in_region(\n",
+    "    min_lat=50.0, max_lat=70.0, min_lon=-30.0, max_lon=20.0\n",
+    ")\n",
+    "\n",
+    "for port_id, port_name in north_atlantic_ports.items():\n",
+    "    print(f\"{port_id}: {port_name}\")\n",
+    "\n",
+    "# If you want to add a custom port for your project\n",
+    "add_custom_port(\n",
+    "    \"port_my_station\",\n",
+    "    {\n",
+    "        \"name\": \"My Research Station\",\n",
+    "        \"display_name\": \"My Research Station, Location\",\n",
+    "        \"latitude\": 60.0,\n",
+    "        \"longitude\": -20.0,\n",
+    "        \"timezone\": \"GMT+0\",\n",
+    "        \"description\": \"Custom research station for this cruise\",\n",
+    "    },\n",
+    ")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "step6-header",
+   "metadata": {},
+   "source": [
+    "### Step 4: Process Configuration\n",
+    "\n",
+    "**CLI Equivalent**: `cruiseplan enrich -c demo_cruise.yaml --add-depths --add-coords --expand-sections`\n",
+    "\n",
+    "Add computed data like depths, formatted coordinates, and expand CTD sections."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 6,
+   "id": "034aee3b",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:47.780471Z",
+     "iopub.status.busy": "2026-12-31T05:19:47.780323Z",
+     "iopub.status.idle": "2026-12-31T05:19:48.167104Z",
+     "shell.execute_reply": "2026-12-31T05:19:48.166315Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Processing cruise configuration: ../tests_output/demo/demo_cruise.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Enriching cruise configuration...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Enriching /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'default_vessel_speed' is deprecated and is removed in 0.7.0; use 'default_vessel_speed_kt' (cruise)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'turnaround_time' is deprecated and is removed in 0.7.0; use 'turnaround_time_minutes' (cruise)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'ctd_descent_rate' is deprecated and is removed in 0.7.0; use 'ctd_descent_rate_m_s' (cruise)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'ctd_ascent_rate' is deprecated and is removed in 0.7.0; use 'ctd_ascent_rate_m_s' (cruise)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'duration' is deprecated and is removed in 0.7.0; use 'duration_minutes' (points 'STN_004', points 'MOOR_001')\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: YAML key 'vessel_speed' is deprecated and is removed in 0.7.0; use 'vessel_speed_kt' (lines 'Demo_ADCP_Survey')\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: unknown key 'calculate_transfer_between_sections' is not used (cruise); unknown keys are rejected in the release after 0.6.0\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: demo_cruise.yaml: unknown key 'calculate_depth_via_bathymetry' is not used (cruise); unknown keys are rejected in the release after 0.6.0\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Section expansion complete: 0 sections -> 0 stations\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: No bathymetry file found at /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc. Depth lookups for 'etopo2022' return the fill value -9999.0. Download it with: cruiseplan bathymetry --bathy-source etopo2022 --output-dir /home/runner/work/cruiseplan/cruiseplan/data/bathymetry\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: 7 station(s) set to the fill depth -9999.0 (no depth from etopo2022 at /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc): STN_001, STN_002, STN_003, STN_004, MOOR_001, STN_005, STN_006\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Saved configuration to: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_enriched.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Configuration enriched successfully: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_enriched.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Validating cruise configuration...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Validating /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_enriched.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: No bathymetry file found at /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc. Depth lookups for 'etopo2022' return the fill value -9999.0. Download it with: cruiseplan bathymetry --bathy-source etopo2022 --output-dir /home/runner/work/cruiseplan/cruiseplan/data/bathymetry\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Validation Warnings:\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_001: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_002: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_003: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_004: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station MOOR_001: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_005: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING:   • Station STN_006: water_depth is the fill value -9999.0 (no bathymetry when enriched)\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Validation passed\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Generating cruise maps...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Display bounds: 44.5°-66.1°N, -57.7°--25.0°E\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Loading bathymetry for region: 41.5°-69.1°N, -60.7°--22.0°E\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: No bathymetry file found at /home/runner/work/cruiseplan/cruiseplan/data/bathymetry/ETOPO_2022_v1_60s_N90W180_bed.nc. Depth lookups for 'etopo2022' return the fill value -9999.0. Download it with: cruiseplan bathymetry --bathy-source etopo2022 --output-dir /home/runner/work/cruiseplan/cruiseplan/data/bathymetry\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: No etopo2022 bathymetry for this region; map drawn without it\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Map displayed with 8 points, 1 lines, 0 areas\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "Type of cruiseplan.process: <class 'function'>\n",
+      "Is callable: True\n",
+      "🔧 Processing configuration (enrich + validate + map)...\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Map saved to /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_map.png\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Processing complete! Generated 2 files\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "✅ Processing completed successfully!\n",
+      "   - Configuration enriched\n",
+      "   - Validation passed\n",
+      "   📄 /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_enriched.yaml\n",
+      "   📄 /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_map.png\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Verify the function is available\n",
+    "print(\"Type of cruiseplan.process:\", type(cruiseplan.process))\n",
+    "print(\"Is callable:\", callable(cruiseplan.process))\n",
+    "print(\"🔧 Processing configuration (enrich + validate + map)...\")\n",
+    "config_file = output_dir / \"demo_cruise.yaml\"\n",
+    "\n",
+    "try:\n",
+    "    process_result = cruiseplan.process(\n",
+    "        config_path=config_file,\n",
+    "        output_dir=str(output_dir),\n",
+    "        output=\"demo_cruise\",\n",
+    "        format=\"png\",\n",
+    "        bathy_source=\"etopo2022\",\n",
+    "        bathy_dir=\"../data/bathymetry\",  # Go up to project root, then into data\n",
+    "        bathy_stride=10,\n",
+    "        figsize=[12, 8],\n",
+    "        depth_check=True,\n",
+    "        tolerance=10,\n",
+    "    )\n",
+    "\n",
+    "    # Extract data from result\n",
+    "    cruise_config = process_result.config\n",
+    "    generated_config_files = process_result.files_created\n",
+    "\n",
+    "    if cruise_config:\n",
+    "        print(\"✅ Processing completed successfully!\")\n",
+    "        print(\"   - Configuration enriched\")\n",
+    "        print(\"   - Validation passed\")\n",
+    "        for file in generated_config_files:\n",
+    "            print(f\"   📄 {file!s}\")\n",
+    "    else:\n",
+    "        print(\"❌ Processing failed\")\n",
+    "\n",
+    "except Exception as e:  # noqa: BLE001 - demo: show the error and continue\n",
+    "    print(f\"❌ Processing failed: {e}\")\n",
+    "    import traceback\n",
+    "\n",
+    "    traceback.print_exc()"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "step7-header",
+   "metadata": {},
+   "source": [
+    "## Phase 3: Cruise scheduling + outputs\n",
+    "\n",
+    "### Step 5: Generate Schedule\n",
+    "\n",
+    "**CLI Equivalent**: `cruiseplan schedule -c demo_cruise_enriched.yaml -o tests_output/demo/ --format all`\n",
+    "\n",
+    "Generate the complete cruise timeline and output files."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 7,
+   "id": "step7-schedule",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:48.168859Z",
+     "iopub.status.busy": "2026-12-31T05:19:48.168694Z",
+     "iopub.status.idle": "2026-12-31T05:19:48.227338Z",
+     "shell.execute_reply": "2026-12-31T05:19:48.226607Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Generating schedule from /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_enriched.yaml\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Operation STN_001: no usable depth (operation_depth and water_depth missing, zero or the fill value); scheduled with the fill duration 999 h. Add 'duration_minutes:' or a depth in the YAML.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Operation STN_002: no usable depth (operation_depth and water_depth missing, zero or the fill value); scheduled with the fill duration 999 h. Add 'duration_minutes:' or a depth in the YAML.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Operation STN_003: no usable depth (operation_depth and water_depth missing, zero or the fill value); scheduled with the fill duration 999 h. Add 'duration_minutes:' or a depth in the YAML.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Operation STN_005: no usable depth (operation_depth and water_depth missing, zero or the fill value); scheduled with the fill duration 999 h. Add 'duration_minutes:' or a depth in the YAML.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: Operation STN_006: no usable depth (operation_depth and water_depth missing, zero or the fill value); scheduled with the fill duration 999 h. Add 'duration_minutes:' or a depth in the YAML.\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "WARNING: 5 operation(s) at the fill duration (5 x 999 h); schedule total excluding fills: 15.8 days\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: HTML Generator: Starting generation of /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.html\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Timeline contains 19 activities\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to port_activities: St. John's\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_001\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_002\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_003\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to scientific_transits: Demo_ADCP_Survey\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_004\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to mooring_activities: MOOR_001\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_005\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to station_activities: STN_006\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Adding to port_activities: St. John's\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Cruise-level operation counts:\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Stations: 6\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Moorings: 1\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Scientific transits (surveys): 1\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Area operations: 0\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Total scientific operations: 8\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Port activities: 2\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Within-area transits: 7\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Leg 'Demo_Survey' operation counts:\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Stations: 6\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Moorings: 1\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Surveys: 1\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Areas: 0\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Total scientific operations: 8\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Total activities in leg: 19\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Generated HTML schedule: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.html\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: CSV Generator: Starting generation of /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.csv\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Timeline contains 19 activities\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Generated CSV schedule: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.csv\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: NetCDF Generator: Starting generation of /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.nc\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO:    Timeline contains 19 activities\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Generated NetCDF schedule: /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.nc\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "INFO: Schedule generation complete! Generated 3 files\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "📅 Generating cruise schedule...\n",
+      "✅ Schedule generated successfully!\n",
+      "   Timeline object created with 19 activities\n",
+      "   Output files in: ../tests_output/demo/\n",
+      "   Generated formats: HTML, CSV, NetCDF\n",
+      "   - /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.html\n",
+      "   - /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.csv\n",
+      "   - /home/runner/work/cruiseplan/cruiseplan/tests_output/demo/demo_cruise_schedule.nc\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Find the enriched config file from the previous step\n",
+    "enriched_config_file = None\n",
+    "for files in generated_config_files:\n",
+    "    if str(files).endswith(\"enriched.yaml\"):\n",
+    "        enriched_config_file = files\n",
+    "        break\n",
+    "\n",
+    "if not enriched_config_file:\n",
+    "    enriched_config_file = output_dir / \"demo_cruise_enriched.yaml\"\n",
+    "\n",
+    "print(\"📅 Generating cruise schedule...\")\n",
+    "\n",
+    "try:\n",
+    "    # Generate the schedule with multiple output formats using new API\n",
+    "    schedule_result = cruiseplan.schedule(\n",
+    "        config_path=enriched_config_file,\n",
+    "        output_dir=\"../tests_output/demo\",\n",
+    "        output=\"demo_cruise\",\n",
+    "        format=\"html,csv,netcdf\",\n",
+    "        leg=None,\n",
+    "        derive_netcdf=True,\n",
+    "    )\n",
+    "\n",
+    "    # Extract data from result\n",
+    "    timeline = schedule_result.timeline\n",
+    "    generated_files = schedule_result.files_created\n",
+    "\n",
+    "    print(\"✅ Schedule generated successfully!\")\n",
+    "    if timeline:\n",
+    "        print(f\"   Timeline object created with {len(timeline)} activities\")\n",
+    "        print(\"   Output files in: ../tests_output/demo/\")\n",
+    "        print(\"   Generated formats: HTML, CSV, NetCDF\")\n",
+    "        for file in generated_files:\n",
+    "            print(f\"   - {file}\")\n",
+    "\n",
+    "    else:\n",
+    "        print(\"⚠️ No timeline generated\")\n",
+    "\n",
+    "except Exception as e:  # noqa: BLE001 - demo: show the error and continue\n",
+    "    print(f\"❌ Schedule generation failed: {e}\")\n",
+    "    # Optionally show the full traceback for debugging\n",
+    "    import traceback\n",
+    "\n",
+    "    traceback.print_exc()"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 8,
+   "id": "e34f20ff",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:48.229102Z",
+     "iopub.status.busy": "2026-12-31T05:19:48.228956Z",
+     "iopub.status.idle": "2026-12-31T05:19:48.252066Z",
+     "shell.execute_reply": "2026-12-31T05:19:48.251206Z"
+    }
+   },
+   "outputs": [],
+   "source": [
+    "# Find the *.nc file in generated_files list of paths (from schedule result)\n",
+    "schedule_file = None\n",
+    "for file in generated_files:\n",
+    "    if str(file).endswith(\".nc\"):\n",
+    "        schedule_file = file\n",
+    "        break\n",
+    "\n",
+    "if schedule_file:\n",
+    "    ds = xr.open_dataset(schedule_file)\n",
+    "    ds\n",
+    "else:\n",
+    "    print(\"No NetCDF file found in generated files\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 9,
+   "id": "405ec080",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:48.253705Z",
+     "iopub.status.busy": "2026-12-31T05:19:48.253552Z",
+     "iopub.status.idle": "2026-12-31T05:19:48.263378Z",
+     "shell.execute_reply": "2026-12-31T05:19:48.262517Z"
+    }
+   },
+   "outputs": [
+    {
+     "data": {
+      "text/html": [
+       "<div><svg style=\"position: absolute; width: 0; height: 0; overflow: hidden\">\n",
+       "<defs>\n",
+       "<symbol id=\"icon-database\" viewBox=\"0 0 32 32\">\n",
+       "<path d=\"M16 0c-8.837 0-16 2.239-16 5v4c0 2.761 7.163 5 16 5s16-2.239 16-5v-4c0-2.761-7.163-5-16-5z\"></path>\n",
+       "<path d=\"M16 17c-8.837 0-16-2.239-16-5v6c0 2.761 7.163 5 16 5s16-2.239 16-5v-6c0 2.761-7.163 5-16 5z\"></path>\n",
+       "<path d=\"M16 26c-8.837 0-16-2.239-16-5v6c0 2.761 7.163 5 16 5s16-2.239 16-5v-6c0 2.761-7.163 5-16 5z\"></path>\n",
+       "</symbol>\n",
+       "<symbol id=\"icon-file-text2\" viewBox=\"0 0 32 32\">\n",
+       "<path d=\"M28.681 7.159c-0.694-0.947-1.662-2.053-2.724-3.116s-2.169-2.030-3.116-2.724c-1.612-1.182-2.393-1.319-2.841-1.319h-15.5c-1.378 0-2.5 1.121-2.5 2.5v27c0 1.378 1.122 2.5 2.5 2.5h23c1.378 0 2.5-1.122 2.5-2.5v-19.5c0-0.448-0.137-1.23-1.319-2.841zM24.543 5.457c0.959 0.959 1.712 1.825 2.268 2.543h-4.811v-4.811c0.718 0.556 1.584 1.309 2.543 2.268zM28 29.5c0 0.271-0.229 0.5-0.5 0.5h-23c-0.271 0-0.5-0.229-0.5-0.5v-27c0-0.271 0.229-0.5 0.5-0.5 0 0 15.499-0 15.5 0v7c0 0.552 0.448 1 1 1h7v19.5z\"></path>\n",
+       "<path d=\"M23 26h-14c-0.552 0-1-0.448-1-1s0.448-1 1-1h14c0.552 0 1 0.448 1 1s-0.448 1-1 1z\"></path>\n",
+       "<path d=\"M23 22h-14c-0.552 0-1-0.448-1-1s0.448-1 1-1h14c0.552 0 1 0.448 1 1s-0.448 1-1 1z\"></path>\n",
+       "<path d=\"M23 18h-14c-0.552 0-1-0.448-1-1s0.448-1 1-1h14c0.552 0 1 0.448 1 1s-0.448 1-1 1z\"></path>\n",
+       "</symbol>\n",
+       "</defs>\n",
+       "</svg>\n",
+       "<style>/* CSS stylesheet for displaying xarray objects in notebooks */\n",
+       "\n",
+       ":root {\n",
+       "  --xr-font-color0: var(\n",
+       "    --jp-content-font-color0,\n",
+       "    var(--pst-color-text-base rgba(0, 0, 0, 1))\n",
+       "  );\n",
+       "  --xr-font-color2: var(\n",
+       "    --jp-content-font-color2,\n",
+       "    var(--pst-color-text-base, rgba(0, 0, 0, 0.54))\n",
+       "  );\n",
+       "  --xr-font-color3: var(\n",
+       "    --jp-content-font-color3,\n",
+       "    var(--pst-color-text-base, rgba(0, 0, 0, 0.38))\n",
+       "  );\n",
+       "  --xr-border-color: var(\n",
+       "    --jp-border-color2,\n",
+       "    hsl(from var(--pst-color-on-background, white) h s calc(l - 10))\n",
+       "  );\n",
+       "  --xr-disabled-color: var(\n",
+       "    --jp-layout-color3,\n",
+       "    hsl(from var(--pst-color-on-background, white) h s calc(l - 40))\n",
+       "  );\n",
+       "  --xr-background-color: var(\n",
+       "    --jp-layout-color0,\n",
+       "    var(--pst-color-on-background, white)\n",
+       "  );\n",
+       "  --xr-background-color-row-even: var(\n",
+       "    --jp-layout-color1,\n",
+       "    hsl(from var(--pst-color-on-background, white) h s calc(l - 5))\n",
+       "  );\n",
+       "  --xr-background-color-row-odd: var(\n",
+       "    --jp-layout-color2,\n",
+       "    hsl(from var(--pst-color-on-background, white) h s calc(l - 15))\n",
+       "  );\n",
+       "}\n",
+       "\n",
+       "html[theme=\"dark\"],\n",
+       "html[data-theme=\"dark\"],\n",
+       "body[data-theme=\"dark\"],\n",
+       "body.vscode-dark {\n",
+       "  --xr-font-color0: var(\n",
+       "    --jp-content-font-color0,\n",
+       "    var(--pst-color-text-base, rgba(255, 255, 255, 1))\n",
+       "  );\n",
+       "  --xr-font-color2: var(\n",
+       "    --jp-content-font-color2,\n",
+       "    var(--pst-color-text-base, rgba(255, 255, 255, 0.54))\n",
+       "  );\n",
+       "  --xr-font-color3: var(\n",
+       "    --jp-content-font-color3,\n",
+       "    var(--pst-color-text-base, rgba(255, 255, 255, 0.38))\n",
+       "  );\n",
+       "  --xr-border-color: var(\n",
+       "    --jp-border-color2,\n",
+       "    hsl(from var(--pst-color-on-background, #111111) h s calc(l + 10))\n",
+       "  );\n",
+       "  --xr-disabled-color: var(\n",
+       "    --jp-layout-color3,\n",
+       "    hsl(from var(--pst-color-on-background, #111111) h s calc(l + 40))\n",
+       "  );\n",
+       "  --xr-background-color: var(\n",
+       "    --jp-layout-color0,\n",
+       "    var(--pst-color-on-background, #111111)\n",
+       "  );\n",
+       "  --xr-background-color-row-even: var(\n",
+       "    --jp-layout-color1,\n",
+       "    hsl(from var(--pst-color-on-background, #111111) h s calc(l + 5))\n",
+       "  );\n",
+       "  --xr-background-color-row-odd: var(\n",
+       "    --jp-layout-color2,\n",
+       "    hsl(from var(--pst-color-on-background, #111111) h s calc(l + 15))\n",
+       "  );\n",
+       "}\n",
+       "\n",
+       ".xr-wrap {\n",
+       "  display: block !important;\n",
+       "  min-width: 300px;\n",
+       "  max-width: 700px;\n",
+       "  line-height: 1.6;\n",
+       "  padding-bottom: 4px;\n",
+       "}\n",
+       "\n",
+       ".xr-text-repr-fallback {\n",
+       "  /* fallback to plain text repr when CSS is not injected (untrusted notebook) */\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-header {\n",
+       "  padding-top: 6px;\n",
+       "  padding-bottom: 6px;\n",
+       "}\n",
+       "\n",
+       ".xr-header {\n",
+       "  border-bottom: solid 1px var(--xr-border-color);\n",
+       "  margin-bottom: 4px;\n",
+       "}\n",
+       "\n",
+       ".xr-header > div,\n",
+       ".xr-header > ul {\n",
+       "  display: inline;\n",
+       "  margin-top: 0;\n",
+       "  margin-bottom: 0;\n",
+       "}\n",
+       "\n",
+       ".xr-obj-type,\n",
+       ".xr-obj-name {\n",
+       "  margin-left: 2px;\n",
+       "  margin-right: 10px;\n",
+       "}\n",
+       "\n",
+       ".xr-obj-type,\n",
+       ".xr-group-box-contents > label {\n",
+       "  color: var(--xr-font-color2);\n",
+       "  display: block;\n",
+       "}\n",
+       "\n",
+       ".xr-sections {\n",
+       "  padding-left: 0 !important;\n",
+       "  display: grid;\n",
+       "  grid-template-columns: 150px auto auto 1fr 0 20px 0 20px;\n",
+       "  margin-block-start: 0;\n",
+       "  margin-block-end: 0;\n",
+       "}\n",
+       "\n",
+       ".xr-section-item {\n",
+       "  display: contents;\n",
+       "}\n",
+       "\n",
+       ".xr-section-item > input,\n",
+       ".xr-group-box-contents > input,\n",
+       ".xr-array-wrap > input {\n",
+       "  display: block;\n",
+       "  opacity: 0;\n",
+       "  height: 0;\n",
+       "  margin: 0;\n",
+       "}\n",
+       "\n",
+       ".xr-section-item > input + label,\n",
+       ".xr-var-item > input + label {\n",
+       "  color: var(--xr-disabled-color);\n",
+       "}\n",
+       "\n",
+       ".xr-section-item > input:enabled + label,\n",
+       ".xr-var-item > input:enabled + label,\n",
+       ".xr-array-wrap > input:enabled + label,\n",
+       ".xr-group-box-contents > input:enabled + label {\n",
+       "  cursor: pointer;\n",
+       "  color: var(--xr-font-color2);\n",
+       "}\n",
+       "\n",
+       ".xr-section-item > input:focus-visible + label,\n",
+       ".xr-var-item > input:focus-visible + label,\n",
+       ".xr-array-wrap > input:focus-visible + label,\n",
+       ".xr-group-box-contents > input:focus-visible + label {\n",
+       "  outline: auto;\n",
+       "}\n",
+       "\n",
+       ".xr-section-item > input:enabled + label:hover,\n",
+       ".xr-var-item > input:enabled + label:hover,\n",
+       ".xr-array-wrap > input:enabled + label:hover,\n",
+       ".xr-group-box-contents > input:enabled + label:hover {\n",
+       "  color: var(--xr-font-color0);\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary {\n",
+       "  grid-column: 1;\n",
+       "  color: var(--xr-font-color2);\n",
+       "  font-weight: 500;\n",
+       "  white-space: nowrap;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary > em {\n",
+       "  font-weight: normal;\n",
+       "}\n",
+       "\n",
+       ".xr-span-grid {\n",
+       "  grid-column-end: -1;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary > span {\n",
+       "  display: inline-block;\n",
+       "  padding-left: 0.3em;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > input:checked + label > span {\n",
+       "  display: inline-block;\n",
+       "  padding-left: 0.6em;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in:disabled + label {\n",
+       "  color: var(--xr-font-color2);\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in + label:before {\n",
+       "  display: inline-block;\n",
+       "  content: \"►\";\n",
+       "  font-size: 11px;\n",
+       "  width: 15px;\n",
+       "  text-align: center;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in:disabled + label:before {\n",
+       "  color: var(--xr-disabled-color);\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in:checked + label:before {\n",
+       "  content: \"▼\";\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in:checked + label > span {\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary,\n",
+       ".xr-section-inline-details,\n",
+       ".xr-group-box-contents > label {\n",
+       "  padding-top: 4px;\n",
+       "}\n",
+       "\n",
+       ".xr-section-inline-details {\n",
+       "  grid-column: 2 / -1;\n",
+       "}\n",
+       "\n",
+       ".xr-section-details {\n",
+       "  grid-column: 1 / -1;\n",
+       "  margin-top: 4px;\n",
+       "  margin-bottom: 5px;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in ~ .xr-section-details {\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-section-summary-in:checked ~ .xr-section-details {\n",
+       "  display: contents;\n",
+       "}\n",
+       "\n",
+       ".xr-children {\n",
+       "  display: inline-grid;\n",
+       "  grid-template-columns: 100%;\n",
+       "  grid-column: 1 / -1;\n",
+       "  padding-top: 4px;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box {\n",
+       "  display: inline-grid;\n",
+       "  grid-template-columns: 0px 30px auto;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-vline {\n",
+       "  grid-column-start: 1;\n",
+       "  border-right: 0.2em solid;\n",
+       "  border-color: var(--xr-border-color);\n",
+       "  width: 0px;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-hline {\n",
+       "  grid-column-start: 2;\n",
+       "  grid-row-start: 1;\n",
+       "  height: 1em;\n",
+       "  width: 26px;\n",
+       "  border-bottom: 0.2em solid;\n",
+       "  border-color: var(--xr-border-color);\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents {\n",
+       "  grid-column-start: 3;\n",
+       "  padding-bottom: 4px;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > label::before {\n",
+       "  content: \"📂\";\n",
+       "  padding-right: 0.3em;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > input:checked + label::before {\n",
+       "  content: \"📁\";\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > input:checked + label {\n",
+       "  padding-bottom: 0px;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > input:checked ~ .xr-sections {\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-contents > input + label > span {\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-group-box-ellipsis {\n",
+       "  font-size: 1.4em;\n",
+       "  font-weight: 900;\n",
+       "  color: var(--xr-font-color2);\n",
+       "  letter-spacing: 0.15em;\n",
+       "  cursor: default;\n",
+       "}\n",
+       "\n",
+       ".xr-array-wrap {\n",
+       "  grid-column: 1 / -1;\n",
+       "  display: grid;\n",
+       "  grid-template-columns: 20px auto;\n",
+       "}\n",
+       "\n",
+       ".xr-array-wrap > label {\n",
+       "  grid-column: 1;\n",
+       "  vertical-align: top;\n",
+       "}\n",
+       "\n",
+       ".xr-preview {\n",
+       "  color: var(--xr-font-color3);\n",
+       "}\n",
+       "\n",
+       ".xr-array-preview,\n",
+       ".xr-array-data {\n",
+       "  padding: 0 5px !important;\n",
+       "  grid-column: 2;\n",
+       "}\n",
+       "\n",
+       ".xr-array-data,\n",
+       ".xr-array-in:checked ~ .xr-array-preview {\n",
+       "  display: none;\n",
+       "}\n",
+       "\n",
+       ".xr-array-in:checked ~ .xr-array-data,\n",
+       ".xr-array-preview {\n",
+       "  display: inline-block;\n",
+       "}\n",
+       "\n",
+       ".xr-dim-list {\n",
+       "  display: inline-block !important;\n",
+       "  list-style: none;\n",
+       "  padding: 0 !important;\n",
+       "  margin: 0;\n",
+       "}\n",
+       "\n",
+       ".xr-dim-list li {\n",
+       "  display: inline-block;\n",
+       "  padding: 0;\n",
+       "  margin: 0;\n",
+       "}\n",
+       "\n",
+       ".xr-dim-list:before {\n",
+       "  content: \"(\";\n",
+       "}\n",
+       "\n",
+       ".xr-dim-list:after {\n",
+       "  content: \")\";\n",
+       "}\n",
+       "\n",
+       ".xr-dim-list li:not(:last-child):after {\n",
+       "  content: \",\";\n",
+       "  padding-right: 5px;\n",
+       "}\n",
+       "\n",
+       ".xr-has-index {\n",
+       "  font-weight: bold;\n",
+       "}\n",
+       "\n",
+       ".xr-var-list,\n",
+       ".xr-var-item {\n",
+       "  display: contents;\n",
+       "}\n",
+       "\n",
+       ".xr-var-item > div,\n",
+       ".xr-var-item label,\n",
+       ".xr-var-item > .xr-var-name span {\n",
+       "  background-color: var(--xr-background-color-row-even);\n",
+       "  border-color: var(--xr-background-color-row-odd);\n",
+       "  margin-bottom: 0;\n",
+       "  padding-top: 2px;\n",
+       "}\n",
+       "\n",
+       ".xr-var-item > .xr-var-name:hover span {\n",
+       "  padding-right: 5px;\n",
+       "}\n",
+       "\n",
+       ".xr-var-list > li:nth-child(odd) > div,\n",
+       ".xr-var-list > li:nth-child(odd) > label,\n",
+       ".xr-var-list > li:nth-child(odd) > .xr-var-name span {\n",
+       "  background-color: var(--xr-background-color-row-odd);\n",
+       "  border-color: var(--xr-background-color-row-even);\n",
+       "}\n",
+       "\n",
+       ".xr-var-name {\n",
+       "  grid-column: 1;\n",
+       "}\n",
+       "\n",
+       ".xr-var-dims {\n",
+       "  grid-column: 2;\n",
+       "}\n",
+       "\n",
+       ".xr-var-dtype {\n",
+       "  grid-column: 3;\n",
+       "  text-align: right;\n",
+       "  color: var(--xr-font-color2);\n",
+       "}\n",
+       "\n",
+       ".xr-var-preview {\n",
+       "  grid-column: 4;\n",
+       "}\n",
+       "\n",
+       ".xr-index-preview {\n",
+       "  grid-column: 2 / 5;\n",
+       "  color: var(--xr-font-color2);\n",
+       "}\n",
+       "\n",
+       ".xr-var-name,\n",
+       ".xr-var-dims,\n",
+       ".xr-var-dtype,\n",
+       ".xr-preview,\n",
+       ".xr-attrs dt {\n",
+       "  white-space: nowrap;\n",
+       "  overflow: hidden;\n",
+       "  text-overflow: ellipsis;\n",
+       "  padding-right: 10px;\n",
+       "}\n",
+       "\n",
+       ".xr-var-name:hover,\n",
+       ".xr-var-dims:hover,\n",
+       ".xr-var-dtype:hover,\n",
+       ".xr-attrs dt:hover {\n",
+       "  overflow: visible;\n",
+       "  width: auto;\n",
+       "  z-index: 1;\n",
+       "}\n",
+       "\n",
+       ".xr-var-attrs,\n",
+       ".xr-var-data,\n",
+       ".xr-index-data {\n",
+       "  display: none;\n",
+       "  border-top: 2px dotted var(--xr-background-color);\n",
+       "  padding-bottom: 20px !important;\n",
+       "  padding-top: 10px !important;\n",
+       "}\n",
+       "\n",
+       ".xr-var-attrs-in + label,\n",
+       ".xr-var-data-in + label,\n",
+       ".xr-index-data-in + label {\n",
+       "  padding: 0 1px;\n",
+       "}\n",
+       "\n",
+       ".xr-var-attrs-in:checked ~ .xr-var-attrs,\n",
+       ".xr-var-data-in:checked ~ .xr-var-data,\n",
+       ".xr-index-data-in:checked ~ .xr-index-data {\n",
+       "  display: block;\n",
+       "}\n",
+       "\n",
+       ".xr-var-data > table {\n",
+       "  float: right;\n",
+       "}\n",
+       "\n",
+       ".xr-var-data > pre,\n",
+       ".xr-index-data > pre,\n",
+       ".xr-var-data > table > tbody > tr {\n",
+       "  background-color: transparent !important;\n",
+       "}\n",
+       "\n",
+       ".xr-var-name span,\n",
+       ".xr-var-data,\n",
+       ".xr-index-name div,\n",
+       ".xr-index-data,\n",
+       ".xr-attrs {\n",
+       "  padding-left: 25px !important;\n",
+       "}\n",
+       "\n",
+       ".xr-attrs,\n",
+       ".xr-var-attrs,\n",
+       ".xr-var-data,\n",
+       ".xr-index-data {\n",
+       "  grid-column: 1 / -1;\n",
+       "}\n",
+       "\n",
+       "dl.xr-attrs {\n",
+       "  padding: 0;\n",
+       "  margin: 0;\n",
+       "  display: grid;\n",
+       "  grid-template-columns: 125px auto;\n",
+       "}\n",
+       "\n",
+       ".xr-attrs dt,\n",
+       ".xr-attrs dd {\n",
+       "  padding: 0;\n",
+       "  margin: 0;\n",
+       "  float: left;\n",
+       "  padding-right: 10px;\n",
+       "  width: auto;\n",
+       "}\n",
+       "\n",
+       ".xr-attrs dt {\n",
+       "  font-weight: normal;\n",
+       "  grid-column: 1;\n",
+       "}\n",
+       "\n",
+       ".xr-attrs dt:hover span {\n",
+       "  display: inline-block;\n",
+       "  background: var(--xr-background-color);\n",
+       "  padding-right: 10px;\n",
+       "}\n",
+       "\n",
+       ".xr-attrs dd {\n",
+       "  grid-column: 2;\n",
+       "  white-space: pre-wrap;\n",
+       "  word-break: break-all;\n",
+       "}\n",
+       "\n",
+       ".xr-icon-database,\n",
+       ".xr-icon-file-text2,\n",
+       ".xr-no-icon {\n",
+       "  display: inline-block;\n",
+       "  vertical-align: middle;\n",
+       "  width: 1em;\n",
+       "  height: 1.5em !important;\n",
+       "  stroke-width: 0;\n",
+       "  stroke: currentColor;\n",
+       "  fill: currentColor;\n",
+       "}\n",
+       "\n",
+       ".xr-var-attrs-in:checked + label > .xr-icon-file-text2,\n",
+       ".xr-var-data-in:checked + label > .xr-icon-database,\n",
+       ".xr-index-data-in:checked + label > .xr-icon-database {\n",
+       "  color: var(--xr-font-color0);\n",
+       "  filter: drop-shadow(1px 1px 5px var(--xr-font-color2));\n",
+       "  stroke-width: 0.8px;\n",
+       "}\n",
+       "</style><pre class='xr-text-repr-fallback'>&lt;xarray.Dataset&gt; Size: 12kB\n",
+       "Dimensions:             (obs: 19)\n",
+       "Coordinates:\n",
+       "    time                (obs) datetime64[ns] 152B ...\n",
+       "    longitude           (obs) float32 76B ...\n",
+       "    latitude            (obs) float32 76B ...\n",
+       "    water_depth         (obs) float32 76B ...\n",
+       "Dimensions without coordinates: obs\n",
+       "Data variables: (12/23)\n",
+       "    operation_depth     (obs) float32 76B ...\n",
+       "    name                (obs) &lt;U27 2kB ...\n",
+       "    category            (obs) &lt;U15 1kB ...\n",
+       "    type                (obs) &lt;U14 1kB ...\n",
+       "    action              (obs) &lt;U10 760B ...\n",
+       "    comment             (obs) &lt;U26 2kB ...\n",
+       "    ...                  ...\n",
+       "    exit_latitude       (obs) float32 76B ...\n",
+       "    exit_longitude      (obs) float32 76B ...\n",
+       "    end_time            (obs) datetime64[ns] 152B ...\n",
+       "    distance            (obs) float64 152B ...\n",
+       "    activity            (obs) &lt;U7 532B ...\n",
+       "    operation_class     (obs) &lt;U19 1kB ...\n",
+       "Attributes: (12/23)\n",
+       "    featureType:               trajectory\n",
+       "    title:                     Ship Schedule: Demo North Atlantic Survey 2025\n",
+       "    institution:               Generated by CruisePlan software\n",
+       "    source:                    Scheduler computation from YAML configuration\n",
+       "    Conventions:               CF-1.8\n",
+       "    cruise_name:               Demo North Atlantic Survey 2025\n",
+       "    ...                        ...\n",
+       "    turnaround_time_min:       30.0\n",
+       "    start_date:                2025-06-01T00:00:00Z\n",
+       "    date_created:              2026-12-31T05:19:48Z\n",
+       "    fill_duration_count:       5\n",
+       "    fill_duration_hours:       999.0\n",
+       "    schedule_format:           0.6.0</pre><div class='xr-wrap' style='display:none'><div class='xr-header'><div class='xr-obj-type'>xarray.Dataset</div></div><ul class='xr-sections'><li class='xr-section-item'><input id='section-ef0ebbf0-cc5d-4e79-9f72-925ec0b7aa62' class='xr-section-summary-in' type='checkbox' disabled /><label for='section-ef0ebbf0-cc5d-4e79-9f72-925ec0b7aa62' class='xr-section-summary'>Dimensions:</label><div class='xr-section-inline-details'><ul class='xr-dim-list'><li><span>obs</span>: 19</li></ul></div></li><li class='xr-section-item'><input id='section-a63068cf-1bb8-43ca-a4ba-31969cd5163f' class='xr-section-summary-in' type='checkbox' checked /><label for='section-a63068cf-1bb8-43ca-a4ba-31969cd5163f' class='xr-section-summary' title='Expand/collapse section'>Coordinates: <span>(4)</span></label><div class='xr-section-inline-details'></div><div class='xr-section-details'><ul class='xr-var-list'><li class='xr-var-item'><div class='xr-var-name'><span>time</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>datetime64[ns]</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-e983d64a-48b1-4c65-bbb9-d59165ed1203' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-e983d64a-48b1-4c65-bbb9-d59165ed1203' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-982f9299-8c1b-42ad-b856-efb6f8af1c3b' class='xr-var-data-in' type='checkbox'><label for='data-982f9299-8c1b-42ad-b856-efb6f8af1c3b' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>time</dd><dt><span>long_name :</span></dt><dd>activity start time (UTC)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=datetime64[ns]]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>longitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-e1ff3cc7-c51b-4dd2-aa88-b96641a402f7' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-e1ff3cc7-c51b-4dd2-aa88-b96641a402f7' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-16104603-1633-4084-b70c-10d6cc8d2adf' class='xr-var-data-in' type='checkbox'><label for='data-16104603-1633-4084-b70c-10d6cc8d2adf' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>longitude</dd><dt><span>long_name :</span></dt><dd>ship longitude</dd><dt><span>units :</span></dt><dd>degrees_east</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>latitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-ad5544ee-72fb-4915-919b-f5c226fd6a66' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-ad5544ee-72fb-4915-919b-f5c226fd6a66' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-5c0dcc83-ec07-47b0-9dd8-56b90df7cfe0' class='xr-var-data-in' type='checkbox'><label for='data-5c0dcc83-ec07-47b0-9dd8-56b90df7cfe0' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>latitude</dd><dt><span>long_name :</span></dt><dd>ship latitude</dd><dt><span>units :</span></dt><dd>degrees_north</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>water_depth</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-5b0bb0b4-4baf-4515-801c-441bab6b162a' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-5b0bb0b4-4baf-4515-801c-441bab6b162a' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-abaefb11-3518-4326-9a53-aabff9a45f90' class='xr-var-data-in' type='checkbox'><label for='data-abaefb11-3518-4326-9a53-aabff9a45f90' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>water depth at operation location</dd><dt><span>standard_name :</span></dt><dd>sea_floor_depth_below_sea_surface</dd><dt><span>vocabulary :</span></dt><dd>http://vocab.nerc.ac.uk/collection/P07/current/CFV13N17/</dd><dt><span>units :</span></dt><dd>m</dd><dt><span>positive :</span></dt><dd>down</dd><dt><span>axis :</span></dt><dd>Z</dd><dt><span>comment :</span></dt><dd>Available for point operations only, NaN for transits and line operations</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li></ul></div></li><li class='xr-section-item'><input id='section-d50da73c-741c-4943-be77-aedc28bf1be2' class='xr-section-summary-in' type='checkbox' /><label for='section-d50da73c-741c-4943-be77-aedc28bf1be2' class='xr-section-summary' title='Expand/collapse section'>Data variables: <span>(23)</span></label><div class='xr-section-inline-details'></div><div class='xr-section-details'><ul class='xr-var-list'><li class='xr-var-item'><div class='xr-var-name'><span>operation_depth</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-5a640f8a-e72f-41b7-92a4-658739f5f3d1' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-5a640f8a-e72f-41b7-92a4-658739f5f3d1' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-b3565c2b-a0cb-43fa-a9cf-ca44cb7d3a7b' class='xr-var-data-in' type='checkbox'><label for='data-b3565c2b-a0cb-43fa-a9cf-ca44cb7d3a7b' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>target operation depth</dd><dt><span>standard_name :</span></dt><dd>depth</dd><dt><span>units :</span></dt><dd>m</dd><dt><span>positive :</span></dt><dd>down</dd><dt><span>axis :</span></dt><dd>Z</dd><dt><span>comment :</span></dt><dd>Target depth for operation (e.g., CTD cast depth), NaN if not specified</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>name</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U27</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-6b5f42a6-c62f-4de5-b39f-40cd0868b969' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-6b5f42a6-c62f-4de5-b39f-40cd0868b969' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-d9fb40bd-5a50-4294-a6f0-1fe6428a3c7d' class='xr-var-data-in' type='checkbox'><label for='data-d9fb40bd-5a50-4294-a6f0-1fe6428a3c7d' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>activity identifier</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U27]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>category</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U15</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-7a20b036-2efc-406b-956d-cdde7e5def6d' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-7a20b036-2efc-406b-956d-cdde7e5def6d' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-88559682-87b7-4636-823e-a850b9be374b' class='xr-var-data-in' type='checkbox'><label for='data-88559682-87b7-4636-823e-a850b9be374b' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>activity category</dd><dt><span>flag_values :</span></dt><dd>point_operation line_operation area_operation transit other</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U15]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>type</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U14</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-5ac9218c-bf26-4463-9218-5af2c53289c2' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-5ac9218c-bf26-4463-9218-5af2c53289c2' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-54b93f95-67de-4754-8cb8-657ebfa9d357' class='xr-var-data-in' type='checkbox'><label for='data-54b93f95-67de-4754-8cb8-657ebfa9d357' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>specific type of activity</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U14]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>action</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U10</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-c50531a0-d7d1-455b-8f04-5b8888561ceb' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-c50531a0-d7d1-455b-8f04-5b8888561ceb' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-391b4b13-7cbc-46ad-8409-84a6082b2f42' class='xr-var-data-in' type='checkbox'><label for='data-391b4b13-7cbc-46ad-8409-84a6082b2f42' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>specific action or method</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U10]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>comment</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U26</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-07c3ae98-ef5a-475e-9a96-7f07604d40de' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-07c3ae98-ef5a-475e-9a96-7f07604d40de' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-cfbcdeff-9ee9-43f7-a742-157858348c9c' class='xr-var-data-in' type='checkbox'><label for='data-cfbcdeff-9ee9-43f7-a742-157858348c9c' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>activity comments</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U26]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>leg_assignment</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U11</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-fa108706-1af8-4d92-b76e-1550e1702b38' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-fa108706-1af8-4d92-b76e-1550e1702b38' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-dcfbbd64-0cec-4b08-9084-9ea047577133' class='xr-var-data-in' type='checkbox'><label for='data-dcfbbd64-0cec-4b08-9084-9ea047577133' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>cruise leg identifier</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U11]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>duration</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float64</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-99b5dff2-81da-4837-a939-0f9f159c2076' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-99b5dff2-81da-4837-a939-0f9f159c2076' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-0358a47c-2fc6-404d-bca7-d698e177a02d' class='xr-var-data-in' type='checkbox'><label for='data-0358a47c-2fc6-404d-bca7-d698e177a02d' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>activity duration (actual: end_time - time)</dd><dt><span>units :</span></dt><dd>minute</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float64]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>planned_duration</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float64</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-4d50b480-995b-48b9-b80c-b25d76de4516' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-4d50b480-995b-48b9-b80c-b25d76de4516' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-e2034995-913f-49d0-b9b5-b7c06c9028fd' class='xr-var-data-in' type='checkbox'><label for='data-e2034995-913f-49d0-b9b5-b7c06c9028fd' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>planned activity duration</dd><dt><span>units :</span></dt><dd>minute</dd><dt><span>comment :</span></dt><dd>From the planning rules. Differs from duration for a transit set by transit_minutes or shortened by a negative delay_start, and for a record a negative delay_start shortened</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float64]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>duration_fill_flag</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>int8</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-a28ccb81-0e02-4c53-8332-4054f12f6084' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-a28ccb81-0e02-4c53-8332-4054f12f6084' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-993e1f49-b2c2-4ed8-aa1f-c5b011a046d7' class='xr-var-data-in' type='checkbox'><label for='data-993e1f49-b2c2-4ed8-aa1f-c5b011a046d7' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>duration is the fill value</dd><dt><span>flag_values :</span></dt><dd>[0 1]</dd><dt><span>flag_meanings :</span></dt><dd>duration_stated_or_computed duration_fill_value</dd><dt><span>comment :</span></dt><dd>1: no duration was stated or computable (missing duration or depth, or no rule for the operation type); duration is the fill value 59940 minutes</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=int8]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>delay_start</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-cc918ab3-a8f4-488d-9a77-2c8e07ce8174' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-cc918ab3-a8f4-488d-9a77-2c8e07ce8174' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-71ee18f4-945a-494a-930d-d79af8cd683d' class='xr-var-data-in' type='checkbox'><label for='data-71ee18f4-945a-494a-930d-d79af8cd683d' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>delay_start_minutes of the operation (as configured)</dd><dt><span>units :</span></dt><dd>minute</dd><dt><span>comment :</span></dt><dd>Positive: the &#x27;Waiting before&#x27; row just before this operation. Negative: taken off the transit into it, then the operation before. NaN for rows without a delay (transits, buffers, waits)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>vessel_speed</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-51eed3b7-3372-4ab7-b3e9-0fd67c3af243' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-51eed3b7-3372-4ab7-b3e9-0fd67c3af243' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-3a6f837a-90e9-4ade-ac30-3e383f4341b4' class='xr-var-data-in' type='checkbox'><label for='data-3a6f837a-90e9-4ade-ac30-3e383f4341b4' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>vessel speed</dd><dt><span>units :</span></dt><dd>knot</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>distance_to_next</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float64</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-3c1cc52d-f632-43f4-b860-58f40301fc59' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-3c1cc52d-f632-43f4-b860-58f40301fc59' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-8319d338-222b-4fd8-9a57-f44023f5b543' class='xr-var-data-in' type='checkbox'><label for='data-8319d338-222b-4fd8-9a57-f44023f5b543' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>distance to next waypoint</dd><dt><span>units :</span></dt><dd>nautical_mile</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float64]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>start_latitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-e524449a-49c3-46fc-9e5b-21a546cc5e0f' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-e524449a-49c3-46fc-9e5b-21a546cc5e0f' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-c11092d5-b0e9-424f-9d46-4aedc4ed939c' class='xr-var-data-in' type='checkbox'><label for='data-c11092d5-b0e9-424f-9d46-4aedc4ed939c' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>latitude</dd><dt><span>long_name :</span></dt><dd>line operation start latitude</dd><dt><span>units :</span></dt><dd>degrees_north</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>start_longitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-3ca494cb-1330-4dbc-8f42-89c8ef2386ba' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-3ca494cb-1330-4dbc-8f42-89c8ef2386ba' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-9f2cdb3d-987a-487b-a8f0-711141fb36a1' class='xr-var-data-in' type='checkbox'><label for='data-9f2cdb3d-987a-487b-a8f0-711141fb36a1' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>longitude</dd><dt><span>long_name :</span></dt><dd>line operation start longitude</dd><dt><span>units :</span></dt><dd>degrees_east</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>end_latitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-eaaef492-4636-4166-9cc8-e56951825501' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-eaaef492-4636-4166-9cc8-e56951825501' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-83459095-1472-46d3-8f54-528ccda13855' class='xr-var-data-in' type='checkbox'><label for='data-83459095-1472-46d3-8f54-528ccda13855' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>latitude</dd><dt><span>long_name :</span></dt><dd>line operation end latitude</dd><dt><span>units :</span></dt><dd>degrees_north</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>end_longitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-2e1a8669-587f-4305-b918-4984969b1263' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-2e1a8669-587f-4305-b918-4984969b1263' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-57df11e7-a987-4f27-8a34-37723108cc4d' class='xr-var-data-in' type='checkbox'><label for='data-57df11e7-a987-4f27-8a34-37723108cc4d' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>longitude</dd><dt><span>long_name :</span></dt><dd>line operation end longitude</dd><dt><span>units :</span></dt><dd>degrees_east</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>exit_latitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-9e39176f-72a6-4c83-a9e5-276535ec10ea' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-9e39176f-72a6-4c83-a9e5-276535ec10ea' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-bfe71c95-0dff-4d45-be1a-1b652d56abc1' class='xr-var-data-in' type='checkbox'><label for='data-bfe71c95-0dff-4d45-be1a-1b652d56abc1' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>latitude</dd><dt><span>long_name :</span></dt><dd>exit latitude</dd><dt><span>units :</span></dt><dd>degrees_north</dd><dt><span>description :</span></dt><dd>Latitude where activity ends (for line operations)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>exit_longitude</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float32</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-ff066d1b-4dbb-494d-914d-0f8e465859c9' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-ff066d1b-4dbb-494d-914d-0f8e465859c9' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-0aa4db0e-7e18-4663-8315-fded835dd914' class='xr-var-data-in' type='checkbox'><label for='data-0aa4db0e-7e18-4663-8315-fded835dd914' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>longitude</dd><dt><span>long_name :</span></dt><dd>exit longitude</dd><dt><span>units :</span></dt><dd>degrees_east</dd><dt><span>description :</span></dt><dd>Longitude where activity ends (for line operations)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float32]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>end_time</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>datetime64[ns]</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-5fe2d242-edec-4486-9dea-6d2180255300' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-5fe2d242-edec-4486-9dea-6d2180255300' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-c8c3a076-8e5f-4610-9f87-7fa4f1372a6b' class='xr-var-data-in' type='checkbox'><label for='data-c8c3a076-8e5f-4610-9f87-7fa4f1372a6b' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>standard_name :</span></dt><dd>time</dd><dt><span>long_name :</span></dt><dd>activity end time (UTC)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=datetime64[ns]]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>distance</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>float64</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-e3dc5a59-6c17-4ddc-a2eb-d7c5c42cbce1' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-e3dc5a59-6c17-4ddc-a2eb-d7c5c42cbce1' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-aa94a883-c970-48c3-a828-1eee34dc4527' class='xr-var-data-in' type='checkbox'><label for='data-aa94a883-c970-48c3-a828-1eee34dc4527' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>activity distance</dd><dt><span>units :</span></dt><dd>nautical_mile</dd><dt><span>description :</span></dt><dd>Distance associated with this activity (transit or operation distance)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=float64]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>activity</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U7</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-cb88628f-b292-4092-bd1d-457e1c20fd54' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-cb88628f-b292-4092-bd1d-457e1c20fd54' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-af8ae87c-52d2-4a4e-b7a5-493d8a8b16e2' class='xr-var-data-in' type='checkbox'><label for='data-af8ae87c-52d2-4a4e-b7a5-493d8a8b16e2' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>raw activity type</dd><dt><span>description :</span></dt><dd>Original activity type from cruise configuration</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U7]</pre></div></li><li class='xr-var-item'><div class='xr-var-name'><span>operation_class</span></div><div class='xr-var-dims'>(obs)</div><div class='xr-var-dtype'>&lt;U19</div><div class='xr-var-preview xr-preview'>...</div><input id='attrs-8ff64245-c602-443f-8846-2ecec23dedff' class='xr-var-attrs-in' type='checkbox' ><label for='attrs-8ff64245-c602-443f-8846-2ecec23dedff' title='Show/Hide attributes'><svg class='icon xr-icon-file-text2'><use xlink:href='#icon-file-text2'></use></svg></label><input id='data-b8ef1288-d1ec-4459-b87d-f1a2be134f83' class='xr-var-data-in' type='checkbox'><label for='data-b8ef1288-d1ec-4459-b87d-f1a2be134f83' title='Show/Hide data repr'><svg class='icon xr-icon-database'><use xlink:href='#icon-database'></use></svg></label><div class='xr-var-attrs'><dl class='xr-attrs'><dt><span>long_name :</span></dt><dd>operation implementation class</dd><dt><span>description :</span></dt><dd>Implementation class (PointOperation, LineOperation, etc.)</dd></dl></div><div class='xr-var-data'><pre>[19 values with dtype=&lt;U19]</pre></div></li></ul></div></li><li class='xr-section-item'><input id='section-58119bc7-9831-4137-9fce-3ec9d61dcf92' class='xr-section-summary-in' type='checkbox' /><label for='section-58119bc7-9831-4137-9fce-3ec9d61dcf92' class='xr-section-summary' title='Expand/collapse section'>Attributes: <span>(23)</span></label><div class='xr-section-inline-details'></div><div class='xr-section-details'><dl class='xr-attrs'><dt><span>featureType :</span></dt><dd>trajectory</dd><dt><span>title :</span></dt><dd>Ship Schedule: Demo North Atlantic Survey 2025</dd><dt><span>institution :</span></dt><dd>Generated by CruisePlan software</dd><dt><span>source :</span></dt><dd>Scheduler computation from YAML configuration</dd><dt><span>Conventions :</span></dt><dd>CF-1.8</dd><dt><span>cruise_name :</span></dt><dd>Demo North Atlantic Survey 2025</dd><dt><span>total_duration_days :</span></dt><dd>223.94861072589123</dd><dt><span>creation_date :</span></dt><dd>2026-12-31T05:19:48Z</dd><dt><span>comment :</span></dt><dd>Master file containing all cruise data - specialized files derived from this</dd><dt><span>cruiseplan_version :</span></dt><dd>0.5.0.post1.dev21</dd><dt><span>source_config :</span></dt><dd>demo_cruise_enriched.yaml</dd><dt><span>source_config_sha256 :</span></dt><dd>8c06ac3d42bd3150c34675ab7172313050d15288a4ea39bccf76ff5dc1038cc1</dd><dt><span>bathymetry_source :</span></dt><dd>etopo2022 (ETOPO_2022_v1_60s_N90W180_bed.nc not found)</dd><dt><span>bathymetry_depths_filled :</span></dt><dd>7</dd><dt><span>default_vessel_speed_kt :</span></dt><dd>10.0</dd><dt><span>ctd_descent_rate_m_s :</span></dt><dd>1.0</dd><dt><span>ctd_ascent_rate_m_s :</span></dt><dd>1.0</dd><dt><span>turnaround_time_min :</span></dt><dd>30.0</dd><dt><span>start_date :</span></dt><dd>2025-06-01T00:00:00Z</dd><dt><span>date_created :</span></dt><dd>2026-12-31T05:19:48Z</dd><dt><span>fill_duration_count :</span></dt><dd>5</dd><dt><span>fill_duration_hours :</span></dt><dd>999.0</dd><dt><span>schedule_format :</span></dt><dd>0.6.0</dd></dl></div></li></ul></div></div>"
+      ],
+      "text/plain": [
+       "<xarray.Dataset> Size: 12kB\n",
+       "Dimensions:             (obs: 19)\n",
+       "Coordinates:\n",
+       "    time                (obs) datetime64[ns] 152B ...\n",
+       "    longitude           (obs) float32 76B ...\n",
+       "    latitude            (obs) float32 76B ...\n",
+       "    water_depth         (obs) float32 76B ...\n",
+       "Dimensions without coordinates: obs\n",
+       "Data variables: (12/23)\n",
+       "    operation_depth     (obs) float32 76B ...\n",
+       "    name                (obs) <U27 2kB ...\n",
+       "    category            (obs) <U15 1kB ...\n",
+       "    type                (obs) <U14 1kB ...\n",
+       "    action              (obs) <U10 760B ...\n",
+       "    comment             (obs) <U26 2kB ...\n",
+       "    ...                  ...\n",
+       "    exit_latitude       (obs) float32 76B ...\n",
+       "    exit_longitude      (obs) float32 76B ...\n",
+       "    end_time            (obs) datetime64[ns] 152B ...\n",
+       "    distance            (obs) float64 152B ...\n",
+       "    activity            (obs) <U7 532B ...\n",
+       "    operation_class     (obs) <U19 1kB ...\n",
+       "Attributes: (12/23)\n",
+       "    featureType:               trajectory\n",
+       "    title:                     Ship Schedule: Demo North Atlantic Survey 2025\n",
+       "    institution:               Generated by CruisePlan software\n",
+       "    source:                    Scheduler computation from YAML configuration\n",
+       "    Conventions:               CF-1.8\n",
+       "    cruise_name:               Demo North Atlantic Survey 2025\n",
+       "    ...                        ...\n",
+       "    turnaround_time_min:       30.0\n",
+       "    start_date:                2025-06-01T00:00:00Z\n",
+       "    date_created:              2026-12-31T05:19:48Z\n",
+       "    fill_duration_count:       5\n",
+       "    fill_duration_hours:       999.0\n",
+       "    schedule_format:           0.6.0"
+      ]
+     },
+     "execution_count": 9,
+     "metadata": {},
+     "output_type": "execute_result"
+    }
+   ],
+   "source": [
+    "ds"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "summary-header",
+   "metadata": {},
+   "source": [
+    "## Workflow Summary\n",
+    "\n",
+    "Let's review what we've accomplished and check our output files."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 10,
+   "id": "summary",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-12-31T05:19:48.264934Z",
+     "iopub.status.busy": "2026-12-31T05:19:48.264778Z",
+     "iopub.status.idle": "2026-12-31T05:19:48.268152Z",
+     "shell.execute_reply": "2026-12-31T05:19:48.267346Z"
+    }
+   },
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "✅ CruisePlan Demo Complete!\n",
+      "📁 Generated files: 8 files in demo/\n",
+      "   📄 demo_dois.txt\n",
+      "   📄 demo.pkl\n",
+      "   📄 demo_cruise.yaml\n",
+      "   📄 demo_cruise_enriched.yaml\n",
+      "   📄 demo_cruise_map.png\n",
+      "   📄 demo_cruise_schedule.html\n",
+      "   📄 demo_cruise_schedule.csv\n",
+      "   📄 demo_cruise_schedule.nc\n"
+     ]
+    }
+   ],
+   "source": [
+    "all_files = pangaea_files + [config_file] + generated_config_files + generated_files\n",
+    "\n",
+    "print(\"✅ CruisePlan Demo Complete!\")\n",
+    "print(f\"📁 Generated files: {len(all_files)} files in {Path(output_dir).name}/\")\n",
+    "for file in all_files:\n",
+    "    print(f\"   📄 {file.name}\")"
+   ]
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": ".venv (3.11.7)",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.11.18"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
